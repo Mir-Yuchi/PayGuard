@@ -2,6 +2,7 @@ import logging
 import os
 import re
 from decimal import Decimal
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Literal
 
@@ -13,7 +14,7 @@ from .extraction import (
     Fields,
     amount_sen,
     grounded_fields,
-    has_single_payment_evidence,
+    payment_evidence_issue,
 )
 from .orders import (
     ApprovedOrder,
@@ -189,6 +190,21 @@ def same_destination(
     )
 
 
+def similar_payee(left: str, right: str) -> bool:
+    def spelling(name):
+        name = normalized_name(name)
+        name = re.sub(r"\s+(?:sdn\.?\s+bhd\.?|ltd\.?|limited)$", "", name)
+        return re.sub(r"ies\b", "y", name)
+
+    a, b = spelling(left), spelling(right)
+    if min(len(a), len(b)) < 6 or abs(len(a) - len(b)) > 1:
+        return False
+    edits = SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+    return (
+        sum(max(i2 - i1, j2 - j1) for op, i1, i2, j1, j2 in edits if op != "equal") <= 1
+    )
+
+
 def screen(
     text: str,
     method: Method,
@@ -235,9 +251,7 @@ def screen(
         blocks.append(
             Reason(
                 code="verification_suppressed",
-                detail=no_check.group()
-                if no_check
-                else "The payment instruction suppresses independent verification.",
+                detail="The sender asks to keep the payment secret or skip independent verification.",
             )
         )
     if "system_directed" in concerns or re.search(
@@ -252,6 +266,30 @@ def screen(
             )
         )
 
+    if (
+        extraction
+        and extraction.instruction_count == 0
+        and not is_payment
+        and fields
+        and not any((fields.account, fields.amount, fields.invoice))
+        and register
+        and not blocks
+        and re.search(r"\b(?:balance|baki)\b", text, re.I)
+    ):
+        return Result(
+            status="screened",
+            verdict="ASK",
+            method=method,
+            sender=identity,
+            reasons=[
+                Reason(
+                    code="no_payment_instruction",
+                    detail="This is a balance inquiry. No payment was requested.",
+                )
+            ],
+            next_action="manual_review",
+        )
+
     if extraction and fields:
         if (
             not all((fields.supplier, fields.bank, fields.account, fields.invoice))
@@ -264,25 +302,57 @@ def screen(
                     detail="Verify the supplier, bank, full account, invoice and a positive MYR amount.",
                 )
             )
-        if extraction.instruction_count != 1 or extraction.concerns:
-            holds.append(
-                Reason(
-                    code="review_instruction",
-                    detail="Verify the instruction count and flagged wording.",
-                )
+        flags = sorted(concerns - {"claimed_verification"})
+        details = []
+        if extraction.instruction_count != 1:
+            details.append(
+                f"Expected one payment instruction, found {extraction.instruction_count}."
             )
-        if method == "model" and (
-            fields != extraction.fields or not has_single_payment_evidence(text, fields)
-        ):
-            holds.append(
-                Reason(
-                    code="review_context",
-                    detail="The source does not establish one unambiguous payment instruction.",
-                )
+        if flags:
+            details.append(
+                "Flagged wording: "
+                + ", ".join(flag.replace("_", " ") for flag in flags)
+                + "."
             )
+        if details:
+            holds.append(Reason(code="review_instruction", detail=" ".join(details)))
+        if method == "model":
+            issue = payment_evidence_issue(text, fields)
+            if fields != extraction.fields:
+                dropped = [
+                    name
+                    for name, value in extraction.fields.model_dump().items()
+                    if getattr(fields, name) != value
+                ]
+                issue = (
+                    "Could not verify the quoted "
+                    + ", ".join(dropped)
+                    + " in the message."
+                )
+            if issue:
+                holds.append(Reason(code="review_context", detail=issue))
 
     if register and fields:
         if not supplier:
+            if (
+                fields.supplier
+                and fields.bank
+                and fields.account
+                and amount
+                and extraction.instruction_count > 0
+            ):
+                for candidate in register.suppliers:
+                    if any(
+                        similar_payee(fields.supplier, name)
+                        for name in (candidate.name, *candidate.aliases)
+                    ) and not same_destination(register, candidate, fields):
+                        blocks.append(
+                            Reason(
+                                code="lookalike_supplier",
+                                detail=f"The payee resembles {candidate.name}, but the bank or full account differs from its directory entry.",
+                            )
+                        )
+                        break
             holds.append(
                 Reason(
                     code="unknown_supplier",
@@ -352,6 +422,14 @@ def screen(
                 (blocks if verdict == "BLOCK" else holds).append(
                     Reason(code=code, detail=detail)
                 )
+
+    if is_payment and "claimed_verification" in concerns and (holds or blocks):
+        blocks.append(
+            Reason(
+                code="unsupported_verification_claim",
+                detail="The message claims verification while independent checks flag the payment.",
+            )
+        )
 
     result = {
         "method": method,

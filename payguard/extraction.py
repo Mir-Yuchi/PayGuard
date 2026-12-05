@@ -212,7 +212,7 @@ MONTH = (
 )
 DAY = r"(?:0?[1-9]|[12][0-9]|3[01])"
 DATE_METADATA = re.compile(
-    r"\b(?:on|dated|date|tarikh|pada)\s*:?\s*"
+    r"\b(?:on|due|dated|date|tarikh|pada)\s*:?\s*"
     rf"(?:{DAY}\s+(?:{MONTH})(?:\s+20\d{{2}})?"
     rf"|{DAY}/(?:0?[1-9]|1[0-2])/20\d{{2}}|20\d{{2}}-(?:0[1-9]|1[0-2])-{DAY})"
     r"(?![\w/\-])",
@@ -241,16 +241,16 @@ QUALIFIED_PAYMENT = re.compile(
 )
 
 
-def has_single_payment_evidence(text: str, fields: Fields) -> bool:
+def payment_evidence_issue(text: str, fields: Fields) -> str | None:
     """Reconcile the extraction with one amount and one account in the source."""
     if not all(fields.model_dump(exclude={"order_ref"}).values()):
-        return False
+        return "The message is missing one or more required payment fields."
 
     spans = []
     for name, value in fields.model_dump(exclude_none=True).items():
         quote = _quotation(text, name, value)
         if quote is None:
-            return False
+            return f"The quoted {name} does not match the full value in the message."
         spans.append(quote.span())
     phone = FROM_PHONE.match(text)
     if phone:
@@ -262,14 +262,16 @@ def has_single_payment_evidence(text: str, fields: Fields) -> bool:
     gaps = []
     for start, stop in sorted(spans):
         if start < end:
-            return False
+            return "Two extracted fields refer to overlapping parts of the message."
         gaps.append(text[end:start])
         end = stop
     gaps.append(text[end:])
     remaining = "|".join(gaps)
     if QUALIFIED_PAYMENT.search(COURTESY.sub(" ", remaining)):
-        return False
+        return "The wording qualifies, cancels or repeats the payment instruction."
     # A residual number may be an unlabelled amount, a second invoice, or part
     # of a wrapped destination. Its size and currency notation cannot clear it.
     remaining = NET_TERMS.sub(" ", DATE_METADATA.sub(" ", remaining))
-    return not re.search(r"\d", remaining)
+    if re.search(r"\d", remaining):
+        return "An additional number is not explained by the invoice, order, amount, account or payment terms."
+    return None
