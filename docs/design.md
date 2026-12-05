@@ -10,9 +10,14 @@ A Malaysian SME bookkeeper opens a payment request and decides what to do before
 
 ### Opening frame — a WhatsApp from the “owner”
 
-Use fictional names and destinations throughout. Show a two-message thread from a new number signed by the fictional owner, Farid. First he asks for the company balance. Show **Unknown sender** and no payment or release action. The next message instructs the clerk to transfer RM95,000 to a new payee. Show **Blocked · possible owner impersonation** at this first transfer. Keep the claimed identity, incoming number, owner's saved contact and unregistered destination visible together. Available actions are escalation and rejection. Checking the owner's identity never releases this blocked revision.
+Open with **Owner’s WhatsApp**. Use this single thread with fictional people and destinations. Keep the incoming number and Farid’s saved company contact visible together.
 
-In the historical Kuala Terengganu case, the first transfer was followed by RM212,000 and RM145,000, totalling RM452,000 in about two hours. A further RM235,000 was requested the next day. The reports differ on the number of recipient accounts. Say “two or three new accounts”. These later amounts belong to the pitch timeline. The demo stops at RM95,000. [Bernama via Malay Mail](https://www.malaymail.com/amp/news/malaysia/2026/08/26/whatsapp-boss-scam-leaves-terengganu-car-dealership-rm452000-poorer/232682)
+| Message, in order | What the judge sees |
+|---|---|
+| 1. “What's the company balance today? — Farid” from an unknown number | **Unknown sender**. The signature claims the owner’s identity. There is no payment instruction yet. |
+| 2. The same sender asks for RM95,000 to Tanjung Demo Trading, a new payee | **Blocked · possible owner impersonation** at the first transfer instruction. Show the new destination and offer escalation or rejection. This blocked request cannot enter owner verification or release. |
+
+In Kuala Terengganu the message about the balance came at 15:24. The company then transferred RM95,000, RM212,000 and RM145,000 by 17:24, losing RM452,000. The next day the sender requested another RM235,000. Use “two or three new accounts” in the pitch because the sources differ. The live demo stops at the first RM95,000 instruction, then moves to Meranti. [The Vibes via Newswav](https://newswav.com/article/finance-clerk-loses-rm452-000-after-scammer-poses-as-company-boss-on-whatsa-A2608_3nCdAh) · [Bernama via Malay Mail](https://www.malaymail.com/news/malaysia/2026/08/26/whatsapp-boss-scam-leaves-terengganu-car-dealership-rm452000-poorer/232682)
 
 ### Second scene — the judge edits a supplier payment
 
@@ -24,18 +29,20 @@ Use these two states of the same request. Names, numbers and amounts are synthet
 | Incoming message | “Please pay Meranti Office Supply RM4,800 for INV-1048 to Maybank account 0012 3400 7841.” | The judge changes **7841** to **7847** in the original message and submits it for checking. |
 | Company record | Meranti Office Supply · Maybank · account ending **7841** · usual payment RM1,000–6,000. No previous payment references INV-1048. | The saved account still ends in **7841**. |
 | Decision | **Checks passed** · ACT | **Verify account change** · ASK |
-| Next action | **Approve request**. After approval, the action becomes **Release demo payment**. | **Awaiting supplier verification**. Show the saved contact, where it came from and when the agent requested a response. |
+| Next action | **Approve request**. After approval, the action becomes **Release demo payment**. | **Awaiting supplier verification**. Show the supplier’s saved contact and the reply deadline from `challenge.expires_at`. |
 | Why | The full destination matches the supplier record and RM4,800 is in its usual range. | If the old revision was approved, show **Approval removed · account changed from …7841 to …7847**. |
 
 Design the change so a judge at the back of the room can spot the discrepancy and explain the next action. Put the source quotation and the company record in view together. The editable synthetic message contains the full account. The comparison card masks all but the last four digits. Use text as well as colour to distinguish statuses. A changed digit outside the visible suffix still needs an explicit “Account changed” message. Nurs and Olzhas own layout, typography, colour and motion.
 
 ## What happens next
 
+When screening produces an eligible ASK, the agent creates a single-use code valid for 15 minutes and addresses the request to an independent contact from the directory. The bookkeeper sees who is being asked and the reply deadline. In **Mocked recipient inbox**, the supplier or owner sees the payee, bank, full account and amount. One click on **Confirm details** or **Deny details** returns the answer with its code. The agent initiates the check, the recipient supplies the evidence, and the bookkeeper approves each eligible payment revision.
+
 | Event | What the bookkeeper can see or do |
 |---|---|
-| Supplier verifies the change | The agent opens a one-use challenge on the saved contact with the supplier, bank and full destination. In the separate **Mocked · supplier reply** panel, the recipient confirms or denies that exact change. Confirmation activates it with verification provenance, then rechecks all rules. The same bookkeeper may approve. A later payment shows the verification date and how many later reviews reused that decision. It skips this check. |
-| Supplier denies the change / nobody answers | Denial blocks this request and future requests for the exact supplier ID, bank and full account until an independently verified correction. Silence or expiry keeps the hold with an “Awaiting supplier” state. When the message came from the same endpoint as the only saved contact, show escalation for independent verification. The bookkeeper view has no control to confirm a recipient’s reply. |
-| A legitimate instruction names a new payee | On an eligible ASK, the agent requests one confirm/deny action from the owner's saved contact. The **Mocked · owner reply** panel shows the payee, bank, full account and amount. Confirmation creates a scoped payee record including the verification event, contact, time and amount ceiling. A later payment within the ceiling to the same destination can pass normal checks. A larger amount or another destination needs verification. A denial blocks; silence keeps the request pending. Each payment still needs human approval. |
+| Supplier confirms a change | Update the supplier’s active bank and full account, record the verification and recheck all rules. A later payment to that destination shows the verification date and reuse count. |
+| Supplier denies a change or stays silent | Denial blocks the exact supplier, bank and full account until an independently verified correction. Silence keeps the request on hold. On expiry, show **Expired** and keep approval unavailable. If the incoming sender is the only saved contact, the request stays on hold for independent verification. |
+| A legitimate instruction names a new payee | Route the check to the owner’s saved contact. Confirmation records the payee, bank, full account, per-payment ceiling, verification source and time. A later payment within that ceiling can pass the other checks without involving the owner again. A larger amount or changed destination needs a fresh owner reply. Denial blocks the current request. Silence leaves it on hold. |
 | Request is reopened | Show its latest revision, current decision and the event that changed its next action. An approved request awaiting release stays accessible in **Needs action**. |
 | Model is slow or unavailable | While checking, disable approval and release. An unverified result leaves the request on hold with a reason and a retry action. If using cached extraction for an exact seeded input and matching extraction configuration, always label it **Replayed**. Always evaluate current policy and company records. |
 | Bookkeeper rejects a pending request | Close it as read-only, keep the reason and revision in its history, and remove it from **Needs action**. A hard block permits rejection or escalation only. |
@@ -55,7 +62,7 @@ flowchart LR
 ```
 
 - **Extract.** The model receives the source message and channel. It returns typed fields and the text that supports them. Python checks that values occur in the source, that account and amount belong to the same instruction, and that the destination matches the named supplier. Missing or ambiguous evidence requires review.
-- **Decide.** Rules produce ACT, ASK or BLOCK with reasons. Use the sender metadata supplied by the channel. Both suppliers and staff may have a phone and email. Compare complete normalized contacts. A similar email domain is unknown. A directory match alone does not change the verdict. An unknown sender announcing an account change gives ASK. An unknown sender claiming an internal role and requesting payment to a new payee gives BLOCK at the first payment instruction. Independent hard blocks take precedence. For example, two or more distinct instructions to the same unverified destination or new payee in a rolling 24 hours trigger BLOCK when their total exceeds RM50,000. Exclude rejected instructions and repeated processing. The autonomy controller can require extra review on an otherwise eligible request.
+- **Decide.** Rules produce ACT, ASK or BLOCK with reasons. Apply the sender checks below alongside the payment rules. Independent hard blocks take precedence. For example, two or more distinct instructions to the same unverified destination or new payee in a rolling 24 hours trigger BLOCK when their total exceeds RM50,000. Exclude rejected instructions and repeated processing. The autonomy controller can require extra review on an otherwise eligible request.
 - **Persist.** PostgreSQL holds the supplier's active destination and trusted contact, immutable request revisions, verification events, approval, simulated release and mode history. Source edits create a revision. Confirming a change updates the supplier record and preserves who initiated the challenge, which saved contact received it, the scoped reply and its timestamp.
 - **Act.** FastAPI returns the current revision, effective decision, supporting evidence, recent change and available actions. Approve and release are separate server operations. In a short transaction, release rechecks the approved revision, the supplier's current destination and the active mode. A stale action returns a conflict and the UI reloads the request. A retry of a completed release returns its receipt. Model calls run outside database transactions.
 
@@ -65,13 +72,23 @@ Recompute eligibility from the current revision, register, payment history and m
 
 ### Data and rule coverage
 
-The starting register is `company.json`. Keep account numbers as strings with leading zeros and convert RM to integer sen for comparison. Resolve the named supplier before checking its bank and account. A destination belonging to another supplier cannot satisfy that check. Preserve the destination used at the time of a historical payment when available. If an old invoice has no reliable destination history, hold it for review.
+Use the synthetic [company register](../data/company.json) as the starting snapshot. Put the incoming phone number or email in the request’s `sender` field. Store `phone` and `email` on both `suppliers[]` and `staff[]` for the demo. Compare the full normalized contact. A missing contact or lookalike email domain gives **Unknown sender**.
 
-The `approved_orders` list can clear the unusual-amount check. The extractor returns `order_ref` as the exact purchase-order identifier quoted in the message. Match the whole ID, an open order, the same supplier ID and the exact MYR amount in sen. Missing, foreign, paid or mismatched orders leave the amount hold in place. Other rules keep their usual precedence. Consume a matching order atomically on simulated release so it cannot fund a second payment.
+| Sender evidence | Routing |
+|---|---|
+| Exact directory match | Show the supplier or staff identity. Apply the usual payment checks. A match alone does not change the verdict. |
+| Unknown sender announces new supplier bank details | ASK. Use an independent saved supplier contact to verify the change. |
+| Unknown sender claims internal authority and instructs payment to a new payee or destination | BLOCK on that first payment instruction. |
+
+Keep account numbers as strings with leading zeros. Resolve the named supplier before comparing its bank and account. Preserve the destination of a historical payment when available. Hold an already-paid invoice for review when its historical destination is unavailable.
+
+For each legitimate large payment, add an entry to `approved_orders[]` and include its full, case-sensitive ID in the incoming message. The extractor returns that quote as `fields.order_ref`. The amount check accepts exactly one order with that ID, `status: "open"`, the same `supplier_id` and the exact amount to the sen. In the example below, `48000` means RM48,000. The optional `approved_by` and `date` fields describe the source record.
 
 ```json
 {"id":"PO-2026-0113","supplier_id":"SUP-01","amount":48000,"approved_by":"STAFF-01","date":"2026-11-28","status":"open"}
 ```
+
+With matching bank details and the other checks clear, that payment gets ACT. A foreign or paid order, a missing ID or a one-sen mismatch leaves the oversized payment at ASK. A valid order clears only the amount check. Simulated release marks the order paid in the same transaction, so a second invoice cannot reuse it.
 
 | Reason to intervene | Expected route |
 |---|---|
