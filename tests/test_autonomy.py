@@ -225,3 +225,19 @@ def test_control_exception_persists_supervision_and_revokes_old_approval(
     assert action(client, review, "release").status_code == 409
     assert control(client)["mode"] == "supervised"
     assert control(client)["mode"] == "normal"
+
+
+def test_history_records_transitions_in_workspaces(client, monkeypatch):
+    assert ok(client.get("/autonomy/history")) == []
+    control(client, simulated=True)
+    control(client, simulated=True)
+    control(client)
+    control(client)
+    history = ok(client.get("/autonomy/history"))
+    assert [(e["mode"], e["reason"]) for e in history] == [
+        ("normal", None),
+        ("supervised", "outage"),
+    ]
+    assert history[0]["at"] >= history[1]["at"]
+    monkeypatch.setenv("PAYGUARD_WORKSPACE", str(uuid4()))
+    assert ok(client.get("/autonomy/history")) == []

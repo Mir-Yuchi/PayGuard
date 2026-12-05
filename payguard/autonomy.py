@@ -54,6 +54,12 @@ class Status(BaseModel):
     last_run: ControlRun | None = None
 
 
+class ModeEvent(BaseModel):
+    at: datetime
+    mode: Mode
+    reason: Failure | None
+
+
 class Policy(Status):
     epoch: int = 0
     outages: int = 0
@@ -177,6 +183,11 @@ def measure(simulated: bool) -> ControlRun:
 
 def persist(store, policy: Policy):
     before = store.autonomy.get("mode", "normal")
+    if (before, store.autonomy.get("reason")) != (policy.mode, policy.reason):
+        store.conn.execute(
+            "INSERT INTO pgd_mode_events(workspace, mode, reason) VALUES (%s, %s, %s)",
+            (store.name, policy.mode, policy.reason),
+        )
     if before != policy.mode:
         policy.epoch += 1
         rows = store.conn.execute(
@@ -288,6 +299,16 @@ def record_run(store, run: ControlRun, starting_outages: int) -> Policy:
 def autonomy_status():
     with transaction() as store:
         return Status.model_validate(store.autonomy)
+
+
+@router.get("/autonomy/history", response_model=list[ModeEvent])
+def autonomy_history():
+    with transaction() as store:
+        return store.conn.execute(
+            """SELECT created_at AS at, mode, reason FROM pgd_mode_events
+               WHERE workspace=%s ORDER BY id DESC""",
+            (store.name,),
+        ).fetchall()
 
 
 @router.post("/autonomy/control-run", response_model=Status)

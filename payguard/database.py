@@ -29,6 +29,16 @@ def initialize(dsn: str):
                 details jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
             )""")
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS pgd_mode_events (
+                id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                workspace text NOT NULL REFERENCES pgd_workspaces,
+                mode text NOT NULL, reason text,
+                created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+            )""")
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS pgd_mode_events_workspace
+            ON pgd_mode_events(workspace, id DESC)""")
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS pgd_reviews (
                 id uuid PRIMARY KEY, workspace text NOT NULL REFERENCES pgd_workspaces,
                 content jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()

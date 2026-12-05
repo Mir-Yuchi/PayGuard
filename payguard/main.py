@@ -11,6 +11,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .autonomy import apply_mode, observe_outage
 from .autonomy import router as autonomy_router
 from .database import transaction
+from .evaluation import router as evaluation_router
 from .extraction import extract
 from .request import Request
 from .screening import Result, apply_split, screen
@@ -107,6 +108,7 @@ def create_app() -> FastAPI:
     app.include_router(screen_router)
     app.include_router(workflow_router)
     app.include_router(autonomy_router)
+    app.include_router(evaluation_router)
     if app.state.demo:
         app.include_router(demo_router)
     return app
