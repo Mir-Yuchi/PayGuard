@@ -78,6 +78,11 @@ class DeniedDestination(Destination):
     event_id: str = Field(min_length=1)
 
 
+class DeniedPayee(Destination):
+    name: str = Field(pattern=r"\S")
+    event_id: str = Field(min_length=1)
+
+
 class Register(BaseModel):
     synthetic: Literal[True]
     suppliers: list[Supplier]
@@ -87,6 +92,7 @@ class Register(BaseModel):
     bank_aliases: dict[str, str] = Field(default_factory=dict)
     # Snapshot of active, independently verified denials, produced by the trusted register.
     denied_destinations: list[DeniedDestination] = Field(default_factory=list)
+    denied_payees: list[DeniedPayee] = Field(default_factory=list)
 
     @field_validator("suppliers")
     @classmethod
@@ -140,6 +146,15 @@ class Register(BaseModel):
             ),
             None,
         )
+
+    def owner_denials(self, fields: Fields) -> list[DeniedPayee]:
+        name = normalized_name(fields.supplier or "")
+        return [
+            denial
+            for denial in self.denied_payees
+            if normalized_name(denial.name) == name
+            and same_destination(self, denial, fields)
+        ]
 
     def bank_name(self, name: str | None) -> str:
         name = normalized_name(name or "")
@@ -413,6 +428,16 @@ def screen(
                     break
 
     if register and fields:
+        owner_denials = register.owner_denials(fields)
+        if owner_denials:
+            blocks.append(
+                Reason(
+                    code="owner_denied_destination",
+                    detail="The owner denied this payee, bank and full account. Verification: "
+                    + ", ".join(denial.event_id for denial in owner_denials)
+                    + ".",
+                )
+            )
         if not supplier:
             if (
                 fields.supplier

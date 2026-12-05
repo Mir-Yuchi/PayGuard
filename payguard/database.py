@@ -8,8 +8,11 @@ import psycopg
 from fastapi import HTTPException
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+from pydantic import ValidationError
 
-from .screening import Register, read_register
+from .extraction import Extraction, amount_sen, grounded_fields, normalize_text
+from .orders import normalized_account, normalized_name
+from .screening import DeniedPayee, Register, read_register
 from .split import SplitWindow
 
 
@@ -111,6 +114,77 @@ class Store:
             (self.name,),
         )
 
+    def restore_owner_denials(self):
+        # Legacy owners could deny an unregistered payee before the register had a
+        # place to store it. Rebuild only exact, independently answered challenges.
+        events = self.conn.execute(
+            """
+            SELECT e.id, e.event, e.details, (
+                SELECT min(p.id) FROM pgd_events p
+                WHERE p.review_id=e.review_id AND p.revision=e.revision
+                  AND p.details->'challenge'->>'id'=e.details->'challenge'->>'id'
+                  AND p.details->'challenge'->>'status'='pending'
+            ) AS issued
+            FROM pgd_events e JOIN pgd_reviews r ON r.id=e.review_id
+            WHERE r.workspace=%s AND e.event IN ('verification_denied','verification_confirmed')
+              AND e.details->'challenge'->'basis'->>0='owner'
+            ORDER BY e.id
+            """,
+            (self.name,),
+        )
+        denied = {}
+        for event in events:
+            details = event["details"]
+            challenge = details["challenge"]
+            basis = challenge["basis"]
+            if len(basis) != 6 or not details.get("extraction"):
+                continue
+            source = details.get("source") or {}
+            if not isinstance(source.get("text"), str):
+                continue
+            try:
+                parsed = Extraction.model_validate(details["extraction"])
+            except ValidationError:
+                continue
+            fields = grounded_fields(normalize_text(source["text"]), parsed.fields)
+            if (
+                parsed.instruction_count != 1
+                or not (fields.supplier or "").strip()
+                or not fields.bank
+                or not fields.account
+                or not fields.amount
+                or basis[3:]
+                != [
+                    self.register.bank_name(fields.bank),
+                    normalized_account(fields.account),
+                    str(amount_sen(fields.amount)),
+                ]
+            ):
+                continue
+            key = (normalized_name(fields.supplier), basis[3], basis[4])
+            if (
+                event["event"] == "verification_denied"
+                and challenge["status"] == "denied"
+            ):
+                denied[key] = (
+                    event["id"],
+                    DeniedPayee(
+                        name=fields.supplier,
+                        bank=fields.bank,
+                        account=fields.account,
+                        event_id=challenge["id"],
+                    ),
+                )
+            elif (
+                event["event"] == "verification_confirmed"
+                and challenge["status"] == "confirmed"
+                and key in denied
+                and (event["issued"] or 0) > denied[key][0]
+            ):
+                del denied[key]
+        self.register.denied_payees = [entry for _, entry in denied.values()]
+        self.save_registry()
+
     def save_registry(self):
         self.__dict__.pop("split_window", None)
         self.conn.execute(
@@ -206,8 +280,11 @@ def transaction():
                     (name, Jsonb(seed.model_dump(mode="json"))),
                 )
                 row = conn.execute(lock, (name,)).fetchone()
-            yield Store(
+            store = Store(
                 conn, name, Register.model_validate(row["registry"]), row["autonomy"]
             )
+            if "denied_payees" not in row["registry"]:
+                store.restore_owner_denials()
+            yield store
     except psycopg.OperationalError:
         raise HTTPException(503, "Demo PostgreSQL is unavailable") from None

@@ -33,14 +33,22 @@ def normalized_contact(raw: str | None) -> str | None:
     if not raw:
         return None
     value = raw.strip()
-    if value.isascii() and re.fullmatch(r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+", value):
+    local, _, domain = value.rpartition("@")
+    if domain.lower() in {"s.whatsapp.net", "c.us"}:
+        # A WhatsApp phone JID and its optional device suffix identify one number.
+        jid = re.fullmatch(r"([0-9]+)(?::[0-9]+)?", local)
+        if not jid:
+            return None
+        value = jid[1]
+    elif value.lower().startswith("tel:"):
+        value = value[4:].strip()
+    elif value.isascii() and re.fullmatch(r"[^@\s<>:]+@[^@\s<>:]+\.[^@\s<>:]+", value):
         return value.lower()
 
-    # The synthetic register labels non-dialable demo numbers with this suffix.
-    value = value.removesuffix(" (demo)")
-    if not re.fullmatch(r"\+?[0-9() -]+", value):
+    value = re.sub(r"\s*\((?:demo|whatsapp)\)$", "", value, flags=re.IGNORECASE)
+    if not re.fullmatch(r"\+?[0-9(). -]+", value):
         return None
-    digits = re.sub(r"[() -]", "", value)
+    digits = re.sub(r"[(). -]", "", value)
     if digits.startswith("00"):
         digits = "+" + digits[2:]
     elif digits.startswith("0"):

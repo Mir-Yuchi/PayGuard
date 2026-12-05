@@ -267,8 +267,18 @@ def test_new_destination_invalidates_concurrent_challenge_and_approval(api):
 
 
 @pytest.mark.parametrize("api", ["phone_only"], indirect=True)
-def test_sender_cannot_verify_itself_through_its_only_registered_contact(api):
-    review = create(api, account=CHANGED, sender="+60100000202")
+@pytest.mark.parametrize(
+    "sender",
+    [
+        "+60100000202",
+        "tel:+60100000202",
+        "+60 10 000 0202 (WhatsApp)",
+        "60100000202@s.whatsapp.net",
+        "unparsed telephone metadata",
+    ],
+)
+def test_sender_cannot_verify_itself_through_its_only_registered_contact(api, sender):
+    review = create(api, account=CHANGED, sender=sender)
     assert review["result"]["verdict"] == "ASK"
     assert review["challenge"] is None
     assert "approve" not in review["available_actions"]

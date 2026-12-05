@@ -5,6 +5,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .autonomy import apply_mode, observe_model_result
@@ -15,11 +16,13 @@ from .owner_budget import apply_owner_budget
 from .request import Request
 from .screening import (
     DeniedDestination,
+    DeniedPayee,
     Method,
     Reason,
     Result,
     Supplier,
     apply_split,
+    same_destination,
     screen,
 )
 from .senders import normalized_contact
@@ -27,6 +30,7 @@ from .split import risk_groups
 
 router = APIRouter()
 demo_router = APIRouter()
+MAX_CODE_ATTEMPTS = 5
 
 
 class Revision(BaseModel):
@@ -47,11 +51,12 @@ class Edit(Request, Revision):
 
 class Reply(Revision):
     challenge_id: UUID
-    code: str = Field(min_length=1, max_length=24)
+    code: str = Field(pattern=r"^[0-9]{6}$", max_length=6)
     answer: Literal["confirm", "deny"]
 
 
 class Challenge(BaseModel):
+    correction: bool = False
     id: UUID
     role: Literal["supplier", "owner"]
     contact: str
@@ -60,7 +65,9 @@ class Challenge(BaseModel):
 
 
 class IssuedChallenge(Challenge):
-    correction: bool = False
+    failed_attempts: int = 0
+    subject: Literal["destination", "instruction"] | None = None
+    reused_by: str | None = None
     code: str
     basis: list[str | None]
 
@@ -114,6 +121,8 @@ def destination_basis(result: Result) -> list[str | None]:
 
 def independent_contact(contact_record, incoming: str | None) -> str | None:
     sender = normalized_contact(incoming)
+    if incoming is not None and sender is None:
+        return None
     return next(
         (
             contact
@@ -211,11 +220,21 @@ def verification_target(store, record, result, correction=False):
     codes = {r.code for r in result.reasons}
     supplier = result.supplier
     if correction:
-        if (
-            "denied_destination" not in codes
-            or not supplier
-            or result.verdict != "BLOCK"
-        ):
+        if result.verdict != "BLOCK":
+            return None
+        if "owner_denied_destination" in codes:
+            # A fresh owner reply can resolve only the recorded denial.
+            if codes - {
+                "owner_denied_destination",
+                "denied_instruction",
+                "unknown_supplier",
+                "destination_changed",
+                "unverified_account_change",
+                "owner_limit",
+                "unusual_amount",
+            }:
+                return None
+        elif "denied_destination" not in codes or not supplier:
             return None
     elif result.verdict != "ASK" or not codes.intersection(
         {
@@ -231,7 +250,11 @@ def verification_target(store, record, result, correction=False):
         risk_groups(store.register, f)
     ):
         return None
-    if supplier and supplier.verification_source != "owner":
+    if (
+        supplier
+        and supplier.verification_source != "owner"
+        and "owner_denied_destination" not in codes
+    ):
         role = "supplier"
         recipient = supplier
     else:
@@ -256,7 +279,11 @@ def verification_target(store, record, result, correction=False):
         normalized_account(f.account),
         str(result.amount_sen),
     ]
-    if correction:
+    if correction and "owner_denied_destination" in codes:
+        basis.extend(
+            [f.supplier, *sorted(d.event_id for d in store.register.owner_denials(f))]
+        )
+    elif correction:
         basis.extend(
             sorted(
                 d.event_id
@@ -270,6 +297,79 @@ def verification_target(store, record, result, correction=False):
     return role, contact, basis
 
 
+def disputes_destination(store, challenge):
+    if challenge.subject is not None:
+        return challenge.subject == "destination"
+    # Legacy challenges saved the directory's bank/account at issue, followed
+    # by role, recipient, contact, requested bank/account and amount.
+    basis = challenge.basis
+    if len(basis) < 10 or not all((basis[1], basis[2], basis[7], basis[8])):
+        return False
+    return (
+        store.register.bank_name(basis[1]) != basis[7]
+        or normalized_account(basis[2]) != basis[8]
+    )
+
+
+def competing_supplier_confirmation(store, record, result):
+    c = record.challenge
+    supplier = result.supplier
+    fields = result.fields
+    if (
+        not c
+        or c.correction
+        or c.role != "supplier"
+        or len(c.basis) != 10
+        or not supplier
+        or supplier.verification_source != "supplier"
+        or not supplier.verification_id
+        or supplier.verification_id in (c.basis[3], str(c.id))
+        or not fields
+        or not fields.bank
+        or not fields.account
+        or not result.amount_sen
+        or not disputes_destination(store, c)
+        or not same_destination(store.register, supplier, fields)
+    ):
+        return False
+    contact = independent_contact(supplier, record.source.sender)
+    expected = [
+        "supplier",
+        supplier.id,
+        contact,
+        store.register.bank_name(fields.bank),
+        normalized_account(fields.account),
+        str(result.amount_sen),
+    ]
+    if c.basis[0] != supplier.id or c.contact != contact or c.basis[4:] != expected:
+        return False
+    if c.reused_by == supplier.verification_id:
+        return True
+    # A later return to the same account is a different change. Check that
+    # the accepted reply started from the same directory revision as this one.
+    event = store.conn.execute(
+        """SELECT e.details->'challenge' AS challenge FROM pgd_events e
+           JOIN pgd_reviews r ON e.review_id=r.id
+           WHERE r.workspace=%s AND e.event='verification_confirmed'
+             AND e.details->'challenge'->>'id'=%s""",
+        (store.name, supplier.verification_id),
+    ).fetchone()
+    return bool(
+        event
+        and not event["challenge"].get("correction")
+        and event["challenge"]["basis"][:4] == c.basis[:4]
+    )
+
+
+def check_code_lock(challenge):
+    if (
+        challenge
+        and challenge.failed_attempts >= MAX_CODE_ATTEMPTS
+        and challenge.expires_at > datetime.now(UTC)
+    ):
+        raise HTTPException(429, "Verification locked until the code expires")
+
+
 def start_challenge(store, record, result, correction=False):
     target = verification_target(store, record, result, correction)
     if target:
@@ -277,6 +377,12 @@ def start_challenge(store, record, result, correction=False):
         record.challenge = IssuedChallenge(
             id=uuid4(),
             correction=correction,
+            subject=(
+                "instruction"
+                if result.supplier
+                and same_destination(store.register, result.supplier, result.fields)
+                else "destination"
+            ),
             role=role,
             contact=contact,
             basis=basis,
@@ -312,19 +418,17 @@ def view(store, record, row=None):
         and start_challenge(store, record, result)
     ):
         store.save(record, "verification_requested")
-    if (
+    reused = (
         record.state in {"screened", "approved"}
         and result.verdict == "ACT"
         and record.challenge
         and record.challenge.status in {"pending", "expired"}
-        and record.challenge.role == "supplier"
-        and result.supplier
-        and result.supplier.verification_source == "supplier"
-        and result.supplier.verification_id
-        and result.supplier.verification_id != str(record.challenge.id)
-    ):
-        # Another independently verified request settled this destination.
-        record.challenge = None
+        and competing_supplier_confirmation(store, record, result)
+    )
+    if reused and record.challenge.reused_by != result.supplier.verification_id:
+        # Hide the settled task from the clerk. Its original recipient can
+        # still dispute this specific destination until the request closes.
+        record.challenge.reused_by = result.supplier.verification_id
         store.save(
             record,
             "verification_reused",
@@ -361,6 +465,7 @@ def view(store, record, row=None):
         ),
         challenge=Challenge(**record.challenge.model_dump())
         if record.challenge
+        and not reused
         and not any(r.code == "split_payment" for r in result.reasons)
         else None,
     )
@@ -428,6 +533,13 @@ def edit_request(request_id: UUID, command: Edit):
         if old.state in {"released", "rejected"}:
             raise HTTPException(409, "Request is closed")
         if source == old.source and old.extraction is not None:
+            c = old.challenge
+            if old.state == "screened" and c and c.status in {"pending", "expired"}:
+                check_code_lock(c)
+                if c.expires_at <= datetime.now(UTC) and start_challenge(
+                    store, old, current_result(store, old), correction=c.correction
+                ):
+                    store.save(old, "verification_reissued")
             return view(store, old)
         previous = current_result(store, old)
         change = "Source changed. Checks run on the new revision."
@@ -573,11 +685,14 @@ def mock_inbox(challenge_id: UUID):
         if (
             c.status != "pending"
             or c.expires_at <= datetime.now(UTC)
-            or record.state != "screened"
+            or record.state not in {"screened", "approved"}
         ):
             raise HTTPException(409, "The verification request has closed")
         result = current_result(store, record)
-        if not verification_target(store, record, result, correction=c.correction):
+        target = verification_target(store, record, result, correction=c.correction)
+        if not (
+            record.state == "screened" and target and target[2] == c.basis
+        ) and not competing_supplier_confirmation(store, record, result):
             raise HTTPException(409, "The verification is no longer available")
         return {
             "mocked": True,
@@ -599,6 +714,7 @@ def request_correction(request_id: UUID, command: Revision):
             store, record, result, correction=True
         ):
             raise HTTPException(409, "This request cannot start a verified correction")
+        check_code_lock(record.challenge)
         if (
             not record.challenge
             or not record.challenge.correction
@@ -615,33 +731,66 @@ def mock_reply(request_id: UUID, command: Reply):
     with transaction() as store:
         record = load(store, request_id, command.revision)
         c = record.challenge
+        if c and c.id == command.challenge_id:
+            check_code_lock(c)
         if (
             not c
             or c.id != command.challenge_id
             or c.status != "pending"
-            or record.state != "screened"
+            or record.state not in {"screened", "approved"}
+            or (record.state == "approved" and command.answer != "deny")
             or c.expires_at <= datetime.now(UTC)
         ):
             raise HTTPException(409, "The recipient challenge is stale or closed")
-        if not secrets.compare_digest(c.code, command.code):
-            raise HTTPException(403, "Incorrect verification code")
         result = current_result(store, record)
-        correction = any(r.code == "denied_destination" for r in result.reasons)
+        correction = any(
+            r.code in {"denied_destination", "owner_denied_destination"}
+            for r in result.reasons
+        )
         if correction != c.correction:
             raise HTTPException(
                 409, "The verification predates a change in the denial record."
             )
         target = verification_target(store, record, result, correction)
-        if not target or target[2] != c.basis:
+        current_target = record.state == "screened" and target and target[2] == c.basis
+        late_denial = command.answer == "deny" and competing_supplier_confirmation(
+            store, record, result
+        )
+        if not current_target and not late_denial:
             raise HTTPException(
                 409, "The contact or destination changed. Request a new verification."
+            )
+        if not secrets.compare_digest(c.code, command.code):
+            c.failed_attempts += 1
+            locked = c.failed_attempts >= MAX_CODE_ATTEMPTS
+            if locked:
+                c.status = "expired"
+                c.code = ""
+            store.save(record, "verification_code_rejected")
+            # Return the rejection after committing the counter and audit event.
+            return JSONResponse(
+                status_code=429 if locked else 403,
+                content={
+                    "detail": "Verification locked until the code expires"
+                    if locked
+                    else "Incorrect verification code"
+                },
             )
         f = result.fields
         supplier = result.supplier
         c.status = "denied" if command.answer == "deny" else "confirmed"
         c.code = ""
         if command.answer == "deny":
-            if supplier and not correction:
+            if supplier is None and c.role == "owner":
+                store.register.denied_payees.append(
+                    DeniedPayee(
+                        name=f.supplier,
+                        bank=f.bank,
+                        account=f.account,
+                        event_id=str(c.id),
+                    )
+                )
+            if supplier and not correction and disputes_destination(store, c):
                 store.register.denied_destinations.append(
                     DeniedDestination(
                         supplier_id=supplier.id,
@@ -682,6 +831,13 @@ def mock_reply(request_id: UUID, command: Reply):
                 )
                 store.register.suppliers.append(supplier)
             if correction:
+                corrected = store.register.owner_denials(f)
+                if corrected:
+                    store.register.denied_payees = [
+                        denial
+                        for denial in store.register.denied_payees
+                        if denial not in corrected
+                    ]
                 store.register.denied_destinations = [
                     d
                     for d in store.register.denied_destinations
