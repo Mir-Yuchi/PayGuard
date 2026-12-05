@@ -29,6 +29,26 @@ npm run demo:reset --prefix web
 
 The independent recipient channel and payment release are simulated. In **Control room**, trigger the demo outage to see ordinary payments held for review. In **Reports**, expand each strategy's verdict breakdown.
 
+## Integrations
+
+Implemented against the WhatsApp Cloud API and standard email formats, not connected to a live number or mailbox.
+
+Run the API on localhost with `PAYGUARD_DEMO=1`. Each accepted message creates a review in the same payment queue as manual intake. The sender shown is the address supplied in the sample.
+
+| Endpoint | Body | Result |
+|---|---|---|
+| `POST /intake/whatsapp` | One inbound text message in a Cloud API JSON webhook | A payment review using the message’s sender number and text. [Meta sample](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages) |
+| `POST /intake/email` | Raw `.eml`, sent as `message/rfc822` | A payment review using the From address and plain-text body. [Sample email](tests/fixtures/payment_request.eml) |
+| `POST /suppliers/import` | UTF-8 `text/csv` with header `name,bank,account,phone,email` | Use `?dry_run=true` to preview. Applying inserts new suppliers and reports differences for existing records. A change to a saved account still requires independent verification. |
+
+A new CSV row supplies directory details only. The import sets its initial approved amount range to zero.
+
+Try a sample email on the fixed-port demo.
+
+```sh
+curl -sS -H 'Content-Type: message/rfc822' --data-binary @tests/fixtures/payment_request.eml http://127.0.0.1:8765/intake/email
+```
+
 ## What the evaluation measured
 
 One trial per strategy on the same 40 open development cases. Of those, 26 required a hold or block and 14 were eligible for approval. All 120 decisions returned.

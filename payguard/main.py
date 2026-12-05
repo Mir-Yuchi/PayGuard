@@ -1,8 +1,10 @@
 import os
 from collections.abc import Callable
+from ipaddress import ip_address
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException
+from fastapi import Request as HTTPRequest
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -13,6 +15,9 @@ from .autonomy import router as autonomy_router
 from .database import transaction
 from .evaluation import router as evaluation_router
 from .extraction import extract
+from .import_csv import router as csv_import_router
+from .intake_email import router as email_intake_router
+from .intake_whatsapp import router as whatsapp_intake_router
 from .owner_budget import apply_owner_budget
 from .request import Request
 from .screening import Result, apply_split, screen
@@ -95,6 +100,15 @@ def screen_request(
     return check(request, method, fields)
 
 
+def require_local_peer(request: HTTPRequest):
+    try:
+        if request.client and ip_address(request.client.host).is_loopback:
+            return
+    except ValueError:
+        pass
+    raise HTTPException(403, "Demo integrations require a loopback connection")
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="PayGuard",
@@ -113,6 +127,8 @@ def create_app() -> FastAPI:
     app.include_router(evaluation_router)
     if app.state.demo:
         app.include_router(demo_router)
+        for router in (whatsapp_intake_router, email_intake_router, csv_import_router):
+            app.include_router(router, dependencies=[Depends(require_local_peer)])
     return app
 
 

@@ -1,0 +1,19 @@
+From: Meranti Accounts <accounts@meranti.example>
+To: Accounts Payable <payables@example.org>
+Date: Sat, 5 Dec 2026 10:00:00 +0800
+Subject: Invoice INV-1048
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=payguard-demo
+
+--payguard-demo
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Please pay Meranti Office Supply RM4,800 for INV-1048 to Maybank =
+account 0012 3400 7841.
+--payguard-demo
+Content-Type: text/plain; charset=utf-8
+Content-Disposition: attachment; filename=receipt.txt
+
+This attachment is not the email body.
+--payguard-demo--
