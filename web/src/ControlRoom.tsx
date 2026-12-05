@@ -1,7 +1,24 @@
 import { time } from "./api";
 import type { Autonomy } from "./api";
 
-export interface Observation { mode: Autonomy["mode"]; at: string; reason: string | null }
+export interface Observation {
+  mode: Autonomy["mode"]; at: string; reason: string | null; runId?: string; title: string;
+}
+
+export function observeControl(history: Observation[], status: Autonomy): Observation[] {
+  const last = history[0];
+  const run = status.last_run;
+  const modeChanged = last?.mode !== status.mode || last?.reason !== status.reason;
+  if (!modeChanged && last?.runId === run?.id) return history;
+  const freshRun = run && run.id !== last?.runId;
+  let title = status.mode === "supervised" ? "Supervised mode active" : "Normal routing active";
+  if (last?.mode === "supervised" && status.mode === "normal") title = "Normal routing restored";
+  else if (!modeChanged && freshRun) title = "Control check " + run.outcome.replaceAll("_", " ");
+  return [{
+    title, mode: status.mode, reason: status.reason, runId: run?.id,
+    at: last && freshRun ? run.finished_at : new Date().toISOString(),
+  }, ...history];
+}
 
 const controlNames: Record<string, string> = {
   "routine-v1": "Registered supplier payment",
@@ -40,9 +57,9 @@ export function ControlRoom({ mode, busy, running, history, onRun, onRefresh, on
         <div className="demo-actions"><button className="btn-demo" disabled={busy} onClick={() => onRun(true)}>Run fault fixture</button>
           <button className="btn-demo" disabled={busy} onClick={() => onRun(false)}>{held ? "Test corrected build" : "Run live controls"}</button></div></aside>
     </section>
-    <section className="workflow-panel"><h2>Mode history</h2><p className="quiet">Mode changes observed in this session</p>
+    <section className="workflow-panel"><h2>Mode history</h2><p className="quiet">Mode changes and control runs observed in this session</p>
       <ol className="history">{history.map(item => <li key={item.at}><time>{time(item.at)}</time>
-        <strong>{item.mode === "normal" ? "Normal routing active" : "Supervised mode active"}</strong>
+        <strong>{item.title}</strong>
         {item.reason && <span>{item.reason.replaceAll("_", " ")}</span>}</li>)}</ol>
       <button disabled={busy} className="text-action" onClick={onRefresh}>Refresh controls</button>
     </section></div>

@@ -8,7 +8,7 @@ import { Editor, CompareForm } from "./Editor";
 import { Recipient } from "./Recipient";
 import { CheckingView, ReviewView } from "./ReviewView";
 import { Reports } from "./Reports";
-import { ControlRoom, type Observation } from "./ControlRoom";
+import { ControlRoom, observeControl, type Observation } from "./ControlRoom";
 import { IconLibrary, Icon } from "./Icons";
 import { Navigation, RequestList, type Tab } from "./Shell";
 import { canCompare, destination, tone } from "./payment";
@@ -54,8 +54,7 @@ function App() {
   }
   function observeMode(value: Autonomy) {
     setMode(value);
-    setModeHistory(items => items[0]?.mode === value.mode && items[0]?.reason === value.reason ? items :
-      [{ mode: value.mode, at: new Date().toISOString(), reason: value.reason }, ...items]);
+    setModeHistory(items => observeControl(items, value));
   }
   async function refreshMode() {
     try { observeMode(await api<Autonomy>("/autonomy")); } catch { setMode(null); }

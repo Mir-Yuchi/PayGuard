@@ -46,7 +46,7 @@ export function Reports({ onBack }: { onBack: () => void }) {
   }, [attempt]);
   return <section className="reports enter" aria-labelledby="reports-title">
     <header className="reports-head"><h1 id="reports-title">Reports</h1>
-      <p className="reports-sub">Development cases{report && " · " + report.cases + " cases · " + report.repeats + (report.repeats === 1 ? " trial" : " trials") + " per strategy"}</p>
+      <p className="reports-sub">Development cases{report && " · " + report.cases + " cases · " + report.repeats + (report.repeats === 1 ? " trial" : " trials") + " per case and strategy"}</p>
     </header>
     {report ? <><dl className="facts report-facts">
       <div className="fact"><dt>Development cases</dt><dd>{report.cases}</dd></div>
