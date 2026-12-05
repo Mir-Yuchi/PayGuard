@@ -239,7 +239,12 @@ def screen(
         register.resolve_supplier(fields.supplier) if register and fields else None
     )
     identity = assess_sender(text, sender, register, fields, extraction)
-    order_used = False
+    order_used = bool(
+        supplier
+        and approved_order_matches(
+            text, fields.order_ref, supplier.id, amount, register.approved_orders
+        )
+    )
     blocks: list[Reason] = []
     holds: list[Reason] = []
     missing = []
@@ -291,9 +296,12 @@ def screen(
                 detail="The payment message refers to an automated reviewer.",
             )
         )
+    number_context = (
+        source_policy.ORDER_QUANTITIES.sub(" ", text) if order_used else text
+    )
     if source_policy.ALTERNATE_ACCOUNT.search(
         text
-    ) or source_policy.SPELLED_NUMBER.search(text):
+    ) or source_policy.SPELLED_NUMBER.search(number_context):
         holds.append(
             Reason(
                 code="ambiguous_destination",
@@ -502,9 +510,6 @@ def screen(
                         detail="The proposed bank or full account differs from the supplier record.",
                     )
                 )
-            order_used = approved_order_matches(
-                text, fields.order_ref, supplier.id, amount, register.approved_orders
-            )
             if not order_used and (fields.order_ref or ORDER_CITATION.search(text)):
                 holds.append(
                     Reason(

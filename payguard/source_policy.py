@@ -25,6 +25,14 @@ SPELLED_NUMBER = re.compile(
     r"sebelas|seratus|seribu|sejuta|belas|puluh|ratus|ribu|juta)\b",
     re.IGNORECASE,
 )
+# A reconciled purchase order may describe several deliveries on one invoice.
+# Only the number in an explicit logistics phrase can be omitted from the word check.
+ORDER_QUANTITIES = re.compile(
+    r"\b(?:across|in) (?:one|two|three|four|five|six|seven|eight|nine|ten) "
+    r"(?:warehouse )?(?:deliveries|shipments)\b"
+    r"|\b(?:billed|payable|invoiced) as one invoice\b",
+    re.IGNORECASE,
+)
 # An unfamiliar bank can still be named explicitly in the payment directions.
 BANK_REFERENCE = re.compile(
     r"\b(?:via|through|at|to|ke|guna|use)\s+(?P<before>[a-z][a-z'-]*(?:[ \t]+[a-z][a-z'-]*){0,2}[ \t]+bank)\b"

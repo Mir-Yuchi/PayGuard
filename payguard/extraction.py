@@ -259,11 +259,15 @@ NET_TERMS = re.compile(
 )
 # Only complete invoice footer lines can explain extra digits. The spans below
 # must stay separate from all fields used as payment evidence.
+LABEL_SEPARATOR = r"(?:[ \t]*[:.#][ \t]*|[ \t]+)"
 FOOTER_FIELD = re.compile(
-    r"^[ \t]*(?:(?:tel(?:ephone)?|phone)[ \t]*[:.][ \t]*\+?[0-9][0-9 ()-]{5,21}[0-9]"
+    rf"^[ \t]*(?:(?:tel(?:ephone)?|phone){LABEL_SEPARATOR}"
+    r"\+?[0-9][0-9 ()-]{5,21}[0-9]"
     r"|(?:SST|(?:company[ \t]+)?reg(?:istration)?|D/?O)(?:[ \t]+(?:no\.?|number|id))?"
-    r"[ \t]*[:#][ \t]*(?!(?:INV|PO)[-0-9])(?=[A-Z0-9/-]*[0-9])[A-Z0-9][A-Z0-9/-]{0,39}"
-    r"|unit[ \t]+price[ \t]*:[ \t]*[0-9]{1,8}\.[0-9]{2})[ \t]*\r?$",
+    rf"{LABEL_SEPARATOR}"
+    r"(?!(?:INV|PO)[-0-9])(?=[A-Z0-9/-]*[0-9])[A-Z0-9][A-Z0-9/-]{0,39}"
+    rf"|unit[ \t]+price{LABEL_SEPARATOR}"
+    r"[0-9]{1,8}\.[0-9]{2})[ \t]*\r?$",
     re.IGNORECASE | re.MULTILINE | re.ASCII,
 )
 SIGNATURE_PHONE = re.compile(

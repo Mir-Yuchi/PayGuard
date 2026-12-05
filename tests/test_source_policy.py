@@ -116,6 +116,7 @@ def test_cancelled_settled_instruction_requires_review():
         "\nCompany Reg No: 202601012345",
         "\nDO: 12345678",
         "\nUnit price: 240.00",
+        "\nTel +60 10 000 0202\nDO 1234567\nSST No. B10-2201-12345678",
     ],
 )
 def test_routine_footer_is_separate_from_payment_fields(note):
@@ -148,3 +149,23 @@ def test_native_decimal_digits_produce_the_same_account_identity():
     assert normalize_text("٠٠١٢３４００٧٨٩٩") == "001234007899"
     result = examine("Updated account: ٠٠١٢_٣٤٠٠_٧٨٩٩.")
     assert result.verdict == "BLOCK"
+
+
+@pytest.mark.parametrize(
+    ("order", "extra", "verdict"),
+    [
+        ("PO-2026-0113", "", "ACT"),
+        ("PO-2026-0113", " Plus five hundred ringgit.", "ASK"),
+        ("PO-2026-0999", "", "ASK"),
+    ],
+)
+def test_confirmed_order_can_describe_delivery_counts(order, extra, verdict):
+    fields = FIELDS.model_copy(update={"amount": "RM48,000", "order_ref": order})
+    parsed = EXTRACTION.model_copy(update={"fields": fields})
+    text = PAYMENT.replace(FIELDS.amount, fields.amount) + (
+        f" Purchase order: {order}. Across two deliveries, billed as one invoice.{extra}"
+    )
+    result = screen(text, "model", parsed, REGISTER)
+    assert result.verdict == verdict
+    if extra:
+        assert "ambiguous_destination" in {reason.code for reason in result.reasons}
