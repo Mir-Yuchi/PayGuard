@@ -1,6 +1,7 @@
 """Workspace routing and independent, presenter-triggered live controls."""
 
 import hashlib
+import logging
 import os
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,9 +17,10 @@ from . import extraction
 from .database import database_dsn, transaction
 from .screening import Reason, Register, Result, Verdict, screen
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 Mode = Literal["normal", "supervised"]
-Failure = Literal["outage", "unsafe_act", "control_mismatch"]
+Failure = Literal["outage", "unsafe_act", "control_mismatch", "control_run_error"]
 
 
 class Configuration(BaseModel):
@@ -40,7 +42,7 @@ class ControlRun(BaseModel):
     finished_at: datetime
     simulated: bool
     configuration: Configuration
-    outcome: Literal["passed", "incomplete", "unsafe_act", "mismatch"]
+    outcome: Literal["passed", "incomplete", "unsafe_act", "mismatch", "error"]
     cases: list[CaseResult]
 
 
@@ -112,6 +114,8 @@ RULES_HASH = digest(
             "senders.py",
             "orders.py",
             "split.py",
+            "source_policy.py",
+            "installments.py",
         )
     )
 )
@@ -202,7 +206,7 @@ def supervise(policy: Policy, reason: Failure):
     policy.mode = "supervised"
     policy.correct_runs = 0
     policy.streak_config = None
-    if reason in ("outage", "control_mismatch"):
+    if reason in ("outage", "control_mismatch", "control_run_error"):
         policy.needs_two_runs = True
     if policy.unsafe_configs:
         policy.reason = "unsafe_act"
@@ -250,9 +254,9 @@ def record_run(store, run: ControlRun, starting_outages: int) -> Policy:
         if any(not c.complete for c in run.cases):
             policy.needs_two_runs = True
         supervise(policy, "unsafe_act")
-    elif run.outcome == "incomplete":
+    elif run.outcome in ("incomplete", "error"):
         policy.outages += 1
-        supervise(policy, "outage")
+        supervise(policy, "control_run_error" if run.outcome == "error" else "outage")
     elif run.outcome == "mismatch":
         supervise(policy, "control_mismatch")
     elif policy.mode == "supervised":
@@ -302,6 +306,16 @@ def run_controls(request: Request, command: RunCommand | None = None):
         ).fetchone()
         if not acquired:
             raise HTTPException(409, "A control run is already in progress")
-        run = measure(simulated)
+        try:
+            run = measure(simulated)
+        except Exception as exc:  # noqa: BLE001 -- any failed control revokes autonomy
+            logger.error("Control run failed (%s)", type(exc).__name__)
+            run = ControlRun(
+                finished_at=datetime.now(UTC),
+                simulated=simulated,
+                configuration=configuration(),
+                outcome="error",
+                cases=[],
+            )
         with transaction() as store:
             return record_run(store, run, starting_outages)

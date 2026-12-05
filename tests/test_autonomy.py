@@ -202,3 +202,26 @@ def test_overlapping_control_and_outage_cannot_restore(client, monkeypatch):
         result = future.result()
         assert result["last_run"]["outcome"] == "passed"
         assert result["mode"] == "supervised" and result["correct_runs"] == 0
+
+
+def test_control_exception_persists_supervision_and_revokes_old_approval(
+    client, monkeypatch
+):
+    review = ok(client.post("/requests", json=SUPPLIER_REQUEST))
+    ok(action(client, review, "approve"))
+
+    def failed_measure(simulated):
+        raise RuntimeError("unexpected control failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(autonomy, "measure", failed_measure)
+        failed = control(client)
+    assert failed["mode"] == "supervised"
+    assert failed["reason"] == "control_run_error"
+    assert failed["last_run"]["outcome"] == "error"
+    assert failed["last_run"]["cases"] == []
+    assert ok(client.get("/autonomy"))["last_run"] == failed["last_run"]
+    assert ok(client.post("/screen", json=SUPPLIER_REQUEST))["verdict"] == "ASK"
+    assert action(client, review, "release").status_code == 409
+    assert control(client)["mode"] == "supervised"
+    assert control(client)["mode"] == "normal"
