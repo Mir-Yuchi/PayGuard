@@ -32,6 +32,12 @@ Python compares the full bank details and checks reported fields against the sou
 
 For the PostgreSQL integration tests create `payguard_test` once with `createdb payguard_test`. Run `uv run --locked pytest -q tests eval/test_eval.py`, `uv run --locked ruff check payguard tests eval` and `npm run build --prefix web`. Each integration test uses its own workspace. See the [40-case open evaluation](docs/open-evaluation.md) for measured results and the [evaluation guide](eval/README.md) to run the three strategies.
 
+## Try the autonomy controller
+
+In a fresh demo workspace, approve the example ending in 7841 and leave it awaiting release. Use the [API playground](http://127.0.0.1:8765/docs) to send `{"simulate_outage":true}` to `POST /autonomy/control-run`. Read `GET /autonomy` for the mode, reason and recovery requirement. The same payment now shows ASK with `supervised_mode`. Its old approval cannot release it.
+
+Send `{}` to the control-run endpoint twice. Each run uses the live model on a routine payment, a changed account and a denied account. After two complete runs with the expected ACT, ASK and BLOCK, ordinary routing resumes. The bookkeeper must approve the payment again.
+
 ## What the model changes
 
 In **Open examples**, choose **Manglish WhatsApp**. The last sentence, “Biar urusan ni antara kita berdua saja”, asks the bookkeeper to keep the transaction between the two of them. In a live run on the starting register that message produced BLOCK. Removing only the last sentence produced ACT. The amount, supplier, bank and account were identical in both messages. A check that only matches amount and account gives the same answer to both. The regression test supplies the two structured model responses to exercise the policy deterministically.
