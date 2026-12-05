@@ -231,17 +231,30 @@ def screen(
                         detail="The amount is outside the supplier's recorded range.",
                     )
                 )
-            if any(
-                p.supplier_id == supplier.id
-                and p.invoice_no.casefold() == (fields.invoice or "").casefold()
-                for p in register.payments
-            ):
-                holds.append(
-                    Reason(
-                        code="paid_invoice",
-                        detail="The register already records payment for this supplier invoice.",
+            if fields.invoice:
+                paid = {
+                    p.invoice_no.casefold()
+                    for p in register.payments
+                    if p.supplier_id == supplier.id
+                }
+                invoice = fields.invoice.casefold()
+                if invoice in paid:
+                    holds.append(
+                        Reason(
+                            code="paid_invoice",
+                            detail="The register already records payment for this supplier invoice.",
+                        )
                     )
-                )
+                elif any(
+                    invoice.replace("-", "") == previous.replace("-", "")
+                    for previous in paid
+                ):
+                    holds.append(
+                        Reason(
+                            code="possible_paid_invoice",
+                            detail="A paid invoice for this supplier differs only in hyphenation. Verify the original.",
+                        )
+                    )
 
     result = {
         "method": method,

@@ -149,3 +149,26 @@ def test_bad_register_cannot_clear_a_request(monkeypatch, tmp_path):
     original = json.loads(REGISTER.read_text())["suppliers"]
     use_register(monkeypatch, tmp_path, suppliers=original * 2)
     assert screen()["status"] == "unverified"
+
+
+def test_independently_corrected_snapshot_rechecks_other_payment_rules(
+    monkeypatch, tmp_path
+):
+    fixture = json.loads(REGISTER.read_text())
+    disputed = CLEAN.replace("7841", "7899")
+    assert screen(disputed)["verdict"] == "BLOCK"
+
+    # The screening service consumes a snapshot produced by the callback workflow.
+    # Removing a denial alone does not make the disputed account an active destination.
+    use_register(monkeypatch, tmp_path, denied_destinations=[])
+    assert screen(disputed)["verdict"] == "ASK"
+    corrected = fixture["suppliers"][0] | {"account": "0012 3400 7899"}
+    use_register(monkeypatch, tmp_path, denied_destinations=[], suppliers=[corrected])
+    assert screen(disputed)["verdict"] == "ACT"
+    assert screen(disputed.replace("4,800", "8,000"))["verdict"] == "ASK"
+
+
+def test_formatted_variant_of_paid_invoice_needs_review():
+    result = screen(CLEAN.replace("INV-1048", "INV1000"))
+    assert result["verdict"] == "ASK"
+    assert "possible_paid_invoice" in reasons(result)

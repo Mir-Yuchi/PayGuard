@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 from decimal import Decimal
@@ -5,6 +6,8 @@ from typing import Literal
 
 from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, ConfigDict, ValidationError
+
+logger = logging.getLogger(__name__)
 
 
 class Fields(BaseModel):
@@ -75,10 +78,13 @@ def model_extract(text: str, channel: str) -> Extraction | None:
                 ],
                 text_format=Extraction,
             )
-        if response.status == "completed":
+        if response.status == "completed" and response.output_parsed is not None:
             return response.output_parsed
-    except (OpenAIError, ValidationError):
-        pass
+        logger.warning(
+            "Model extraction had no usable result (status=%s)", response.status
+        )
+    except (OpenAIError, ValidationError) as exc:
+        logger.warning("Model extraction unavailable (%s)", type(exc).__name__)
     return None
 
 
@@ -96,12 +102,16 @@ def extract(
 def grounded_fields(text: str, fields: Fields) -> Fields:
     verified = {}
     for name, value in fields.model_dump().items():
-        # A substring of a longer identifier or account is insufficient evidence.
         verified[name] = (
             value
             if value and re.search(r"(?<!\w)" + re.escape(value) + r"(?!\w)", text)
             else None
         )
+    if account := verified["account"]:
+        # Word boundaries also occur inside a printed account such as "0012 3400 7841".
+        number_groups = re.findall(r"[0-9]+(?:[ \t-]+[0-9]+)*", text)
+        if not re.fullmatch(ACCOUNT, account) or account not in number_groups:
+            verified["account"] = None
     return Fields(**verified)
 
 

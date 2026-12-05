@@ -28,3 +28,11 @@ The documented sentence can be edited offline. Its extraction method is `templat
 Python compares the full bank details and checks reported fields against the source. This checkpoint enables ACT for two narrow English instruction forms. Other wording can produce ASK or an independently established BLOCK. The fixture contains the current active supplier accounts and denials. The optional `PAYGUARD_REGISTER` path selects another synthetic snapshot. Writing callback records, approvals and simulated releases belongs to the PostgreSQL workflow described in the [design](docs/design.md).
 
 Run `uv run --locked pytest -q` and `uv run --locked ruff check payguard tests` from the repository root.
+
+## Codex build evidence
+
+During development, Codex wrote a regression test for a structured extraction that accidentally absorbed an extra instruction into the invoice reference. The endpoint returned ACT. Validating the entire invoice token changed that result to ASK. Run the regression directly with:
+
+```sh
+uv run --locked pytest -q tests/test_model.py -k invoice_cannot_consume
+```

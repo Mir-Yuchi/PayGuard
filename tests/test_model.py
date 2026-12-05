@@ -98,3 +98,10 @@ def test_pathological_amount_is_held_without_a_server_error(sdk):
     amount = "RM1" + ",000" * 1500
     answer(sdk, FIELDS | {"amount": amount})
     assert run_message(FREE_TEXT.replace("RM4,800", amount))["verdict"] == "ASK"
+
+
+def test_model_cannot_turn_suffix_of_a_longer_account_into_a_confirmed_denial(sdk):
+    answer(sdk, FIELDS | {"account": "0012 3400 7899"})
+    result = run_message(FREE_TEXT.replace("0012 3400 7841", "22 0012 3400 7899"))
+    assert result["verdict"] == "ASK"
+    assert result["fields"]["account"] is None
