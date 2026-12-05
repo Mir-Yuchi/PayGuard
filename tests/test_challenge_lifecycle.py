@@ -22,6 +22,27 @@ def test_equivalent_phone_uses_separate_registered_email(api):
     assert review["challenge"]["contact"] == "accounts@meranti.example"
 
 
+@pytest.mark.parametrize("channel", ["whatsapp", "sms"])
+def test_phone_intake_without_sender_uses_registered_email(api, channel):
+    payment = source(account=CHANGED, sender=None) | {"channel": channel}
+    review = ok(api.post("/requests", json=payment))
+    assert review["challenge"]["contact"] == "accounts@meranti.example"
+
+
+@pytest.mark.parametrize("channel", ["email", "invoice"])
+def test_email_or_paper_intake_without_sender_can_use_directory_phone(api, channel):
+    payment = source(account=CHANGED, sender=None) | {"channel": channel}
+    review = ok(api.post("/requests", json=payment))
+    assert review["challenge"]["contact"] == "+60 10 000 0202"
+
+
+@pytest.mark.parametrize("api", ["phone_only"], indirect=True)
+def test_phone_intake_without_sender_and_alternate_stays_on_hold(api):
+    review = create(api, account=CHANGED, sender=None)
+    assert review["challenge"] is None
+    assert review["result"]["verdict"] == "ASK"
+
+
 def test_reply_rejects_non_ascii_code(api):
     review = create(api, account=CHANGED)
     reply = reply_body(api, review, "confirm")

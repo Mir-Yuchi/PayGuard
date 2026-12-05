@@ -119,18 +119,22 @@ def destination_basis(result: Result) -> list[str | None]:
     return [supplier.id, supplier.bank, supplier.account, supplier.verification_id]
 
 
-def independent_contact(contact_record, incoming: str | None) -> str | None:
-    sender = normalized_contact(incoming)
-    if incoming is not None and sender is None:
+def independent_contact(contact_record, source: Request) -> str | None:
+    sender = normalized_contact(source.sender)
+    if source.sender is not None and sender is None:
         return None
-    return next(
-        (
-            contact
-            for contact in (contact_record.phone, contact_record.email)
-            if normalized_contact(contact) and normalized_contact(contact) != sender
-        ),
-        None,
-    )
+    for contact in (contact_record.phone, contact_record.email):
+        identity = normalized_contact(contact)
+        if not identity or identity == sender:
+            continue
+        if sender is None:
+            # With no originating address, only a different transport is independent.
+            if source.channel in {"whatsapp", "sms"} and "@" not in identity:
+                continue
+            if source.channel == "email" and "@" in identity:
+                continue
+        return contact
+    return None
 
 
 def current_result(store, record):
@@ -267,7 +271,7 @@ def verification_target(store, record, result, correction=False):
             return None
         role = "owner"
         recipient = owners[0]
-    contact = independent_contact(recipient, record.source.sender)
+    contact = independent_contact(recipient, record.source)
     if not contact:
         return None
     basis = [
@@ -332,7 +336,7 @@ def competing_supplier_confirmation(store, record, result):
         or not same_destination(store.register, supplier, fields)
     ):
         return False
-    contact = independent_contact(supplier, record.source.sender)
+    contact = independent_contact(supplier, record.source)
     expected = [
         "supplier",
         supplier.id,
