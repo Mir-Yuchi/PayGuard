@@ -74,6 +74,29 @@ class Store:
         )
         return SplitWindow(self.register, rows)
 
+    def owner_reservations(self):
+        # Revisions and rejections release reservations. A release starts its
+        # own 24-hour window even if the invoice was initially screened earlier.
+        return self.conn.execute(
+            """
+            SELECT DISTINCT ON (r.id) r.id, r.content, e.event, e.created_at FROM pgd_reviews r
+            JOIN pgd_events e ON e.review_id=r.id
+              AND e.revision=(r.content->>'revision')::int
+            WHERE r.workspace=%s AND e.created_at > clock_timestamp() - interval '24 hours'
+              AND CASE r.content->>'state'
+                  WHEN 'rejected' THEN false
+                  WHEN 'released' THEN e.event='released'
+                  ELSE e.event='owner_budget_reserved'
+                       OR (e.event='screened' AND e.details ? 'reused_verification_id')
+                       OR (e.event='verification_confirmed'
+                           AND NOT (e.details ? 'owner_exception')
+                           AND e.details->'challenge'->>'role'='owner')
+                  END
+            ORDER BY r.id, (e.event='owner_budget_reserved') DESC, e.id DESC
+            """,
+            (self.name,),
+        )
+
     def save_registry(self):
         self.__dict__.pop("split_window", None)
         self.conn.execute(
@@ -127,7 +150,7 @@ class Store:
                 k: v for k, v in content["challenge"].items() if k != "code"
             }
         self.conn.execute(
-            "INSERT INTO pgd_events (review_id,revision,event,details) VALUES (%s,%s,%s,%s)",
+            "INSERT INTO pgd_events (review_id,revision,event,details,created_at) VALUES (%s,%s,%s,%s,clock_timestamp())",
             (content["id"], content["revision"], event, Jsonb(content)),
         )
 

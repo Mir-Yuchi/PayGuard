@@ -13,6 +13,7 @@ from .autonomy import router as autonomy_router
 from .database import transaction
 from .evaluation import router as evaluation_router
 from .extraction import extract
+from .owner_budget import apply_owner_budget
 from .request import Request
 from .screening import Result, apply_split, screen
 from .workflow import demo_router
@@ -73,6 +74,7 @@ def screen_in_workspace(request, method, fields):
                 include_message_split=False,
             )
             apply_split(store, request, fields, result)
+            apply_owner_budget(store, result)
             return apply_mode(result, store)
     except HTTPException as error:
         if error.status_code != 503:

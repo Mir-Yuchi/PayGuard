@@ -284,7 +284,7 @@ def test_owner_verification_is_scoped_to_new_payee_destination_and_amount(api):
     assert confirmed["result"]["verdict"] == "ACT"
     assert confirmed["approval_revision"] is None
     later = create(api, invoice="INV-1050", amount="4,000", **payee)
-    assert later["result"]["verdict"] == "ACT"
+    assert later["result"]["verdict"] == "ASK"
     assert later["approval_revision"] is None
     larger = create(api, invoice="INV-1051", amount="4,800.01", **payee)
     assert larger["result"]["verdict"] == "ASK"
@@ -295,7 +295,7 @@ def test_owner_verification_is_scoped_to_new_payee_destination_and_amount(api):
     assert increased["result"]["verdict"] == "ACT"
     assert increased["approval_revision"] is None
     within_new_ceiling = create(api, invoice="INV-1054", amount="4,800.01", **payee)
-    assert within_new_ceiling["result"]["verdict"] == "ACT"
+    assert within_new_ceiling["result"]["verdict"] == "ASK"
     above_new_ceiling = create(api, invoice="INV-1055", amount="4,800.02", **payee)
     assert above_new_ceiling["result"]["verdict"] == "ASK"
     changed = create(api, invoice="INV-1052", **(payee | {"account": "1100 2200 3301"}))

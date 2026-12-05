@@ -124,6 +124,7 @@ RULES_HASH = digest(
             "split.py",
             "source_policy.py",
             "installments.py",
+            "owner_budget.py",
         )
     )
 )

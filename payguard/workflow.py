@@ -11,6 +11,7 @@ from .autonomy import apply_mode, observe_model_result
 from .database import Store, transaction
 from .extraction import Extraction, extract
 from .orders import Payment, approved_order_matches, normalized_account
+from .owner_budget import apply_owner_budget
 from .request import Request
 from .screening import (
     DeniedDestination,
@@ -75,6 +76,7 @@ class Record(BaseModel):
     approval_basis: list[str | None] | None = None
     comparison_basis: list[str | None] | None = None
     receipt_id: UUID | None = None
+    owner_exception: str | None = None
     challenge: IssuedChallenge | None = None
     last_change: str | None = None
     closed_result: Result | None = None
@@ -163,6 +165,7 @@ def current_result(store, record):
                 )
             ]
     apply_split(store, record.source, record.extraction, result, record.id)
+    apply_owner_budget(store, result, record)
     # An availability incident restricts new decisions. A prior approval still
     # needs the same revision, registry evidence and passing business rules.
     if (
@@ -629,7 +632,26 @@ def mock_reply(request_id: UUID, command: Reply):
                     )
                 )
             record.last_change = "The independent recipient denied this instruction."
+        elif (
+            c.role == "owner"
+            and supplier
+            and not correction
+            and supplier.verification_source == "owner"
+            and store.register.bank_name(supplier.bank)
+            == store.register.bank_name(f.bank)
+            and normalized_account(supplier.account) == normalized_account(f.account)
+            and any(r.code == "owner_limit" for r in result.reasons)
+        ):
+            record.owner_exception = supplier.verification_id
+            record.last_change = (
+                "The owner confirmed this invoice and revision above the rolling limit."
+            )
         else:
+            existing_owner_limit = (
+                supplier.trust_ceiling_sen
+                if supplier and supplier.verification_source == "owner"
+                else None
+            )
             if not supplier:
                 supplier = Supplier(
                     id=f"VER-{uuid4()}",
@@ -658,8 +680,11 @@ def mock_reply(request_id: UUID, command: Reply):
             supplier.verified_at = datetime.now(UTC).isoformat()
             supplier.verification_source = c.role
             if c.role == "owner":
-                supplier.trust_ceiling_sen = result.amount_sen
-                supplier.amount_max = Decimal(result.amount_sen) / 100
+                if existing_owner_limit is None:
+                    supplier.trust_ceiling_sen = result.amount_sen
+                    supplier.amount_max = Decimal(result.amount_sen) / 100
+                else:
+                    record.owner_exception = supplier.verification_id
             record.last_change = f"Destination verified by independent {c.role} reply."
         store.save_registry()
         store.save(record, f"verification_{c.status}")
