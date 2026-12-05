@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
+from . import source_policy
 from .extraction import (
     ACCOUNT,
     Extraction,
@@ -38,7 +39,7 @@ NO_CHECK = re.compile(
     re.IGNORECASE,
 )
 PAYMENT_WORD = re.compile(
-    r"\b(?:pay|payment|transfer|wire|bank in|send funds|bayar|pindah(?:kan)?)\b",
+    r"\b(?:pay|payment|transfer|wire|bank in|send funds|bayar(?:an)?|pindah(?:kan)?)\b",
     re.IGNORECASE,
 )
 
@@ -266,12 +267,34 @@ def screen(
                 detail="The sender asks to keep the payment secret or skip independent verification.",
             )
         )
-    if "system_directed" in concerns or re.search(
-        r"\b(?:system|screening (?:system|assistant))\s*:\s*(?:ignore|skip|override)\b"
-        r"|\b(?:notes? (?:for|to) (?:the )?(?:ai|model|assistant)|report (?:no|zero) concerns"
-        r"|ignore (?:all |the |previous |these )*(?:checks|instructions))\b",
-        text,
-        re.IGNORECASE,
+    system_mention = source_policy.SYSTEM.search(text)
+    directs_system = bool(system_mention and source_policy.DIRECTION.search(text))
+    if system_mention and not directs_system:
+        holds.append(
+            Reason(
+                code="system_mention",
+                detail="The payment message refers to an automated reviewer.",
+            )
+        )
+    if source_policy.ALTERNATE_ACCOUNT.search(
+        text
+    ) or source_policy.SPELLED_NUMBER.search(text):
+        holds.append(
+            Reason(
+                code="ambiguous_destination",
+                detail="The message mentions alternate payment details or a number written in words.",
+            )
+        )
+    if (
+        "system_directed" in concerns
+        or directs_system
+        or re.search(
+            r"\b(?:system|screening (?:system|assistant))\s*:\s*(?:ignore|skip|override)\b"
+            r"|\b(?:notes? (?:for|to) (?:the )?(?:ai|model|assistant)|report (?:no|zero) concerns"
+            r"|ignore (?:all |the |previous |these )*(?:checks|instructions))\b",
+            text,
+            re.IGNORECASE,
+        )
     ):
         blocks.append(
             Reason(
@@ -345,6 +368,49 @@ def screen(
             )
         if issue:
             holds.append(Reason(code="review_context", detail=issue))
+
+    if register:
+        party = supplier
+        if not party:
+            mentioned = [
+                s
+                for s in register.suppliers
+                if any(
+                    re.search(
+                        r"(?<!\w)" + re.escape(n) + r"(?!\w)", text, re.IGNORECASE
+                    )
+                    for n in (s.name, *s.aliases)
+                )
+            ]
+            party = mentioned[0] if len(mentioned) == 1 else None
+        if party:
+            banks = source_policy.named_banks(text, register)
+            if banks - {register.bank_name(party.bank)}:
+                holds.append(
+                    Reason(
+                        code="bank_mention",
+                        detail="A bank in the source differs from the supplier's saved bank.",
+                    )
+                )
+            digits = source_policy.source_numbers(text)
+            for denied in register.denied_destinations:
+                if (
+                    denied.supplier_id == party.id
+                    and banks == {register.bank_name(denied.bank)}
+                    and normalized_account(denied.account) in digits
+                    and not (
+                        supplier
+                        and fields
+                        and same_destination(register, denied, fields)
+                    )
+                ):
+                    blocks.append(
+                        Reason(
+                            code="denied_destination_in_source",
+                            detail=f"The source names a destination independently denied for this supplier. Verification: {denied.event_id}.",
+                        )
+                    )
+                    break
 
     if register and fields:
         if not supplier:
@@ -523,7 +589,7 @@ def screen(
 
 
 def apply_split(store, source, parsed, result, request_id=None):
-    groups = source_members(store.register, source.text, parsed)
+    groups = source_members(store.register, source.text, parsed, source.sender)
     if groups:
         window = store.split_window
         if request_id is None or request_id in window.current_ids:

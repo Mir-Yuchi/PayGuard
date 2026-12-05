@@ -247,11 +247,12 @@ NET_TERMS = re.compile(
 COURTESY = re.compile(r"\blet (?:me|us) know if anything is missing\b", re.IGNORECASE)
 # Explicit conditions, prior payments and cancellations still require human review
 # if an extraction incorrectly reports one unconditional instruction.
-PAY_VERB = r"(?:pay|transfer|send|remit|wire|settle|bayar|pindah(?:kan)?)"
+PAY_VERB = r"(?:pay|transfer|send|remit|wire|settle|bayar(?:an)?|pindah(?:kan)?)"
 QUALIFIED_PAYMENT = re.compile(
     r"\b(?:if|unless|kalau|jika|hypothetically|contoh sahaja)\b"
     r"|\b(?:previously|already|sudah|telah|dah)\s+(?:\w+\s+){0,2}(?:paid|sent|transferred|settled|remitted|bayar|dibayar)\b"
     r"|\b(?:paid|settled|transferred)\s+already\b"
+    r"|\b(?:cancel|stop|hold|batal(?:kan)?)\s+(?:this|it|ini)\b|\b(?:was|were)\s+(?:paid|settled|transferred)\b"
     rf"|\b(?:cancel|stop|hold|batal(?:kan)?)\s+(?:(?:the|this)\s+)?(?:payment|bayaran|pembayaran|{PAY_VERB})\b"
     rf"|\b(?:do not|don['’]?t|never|no|would|jangan)\s+{PAY_VERB}\b"
     rf"|\b(?:or|also|then)\s+{PAY_VERB}\b"

@@ -59,7 +59,7 @@ TRANSFER = re.compile(
     r"(?:^\s*|[.!?;:,\n–—]\s*|\b(?:please|kindly|tolong|can you|could you|need you to|"
     r"want you to|I need to|you should|you must)\s+)"
     r"(?:urgently\s+)?"
-    r"(?:(?:transfer|wire|remit|pay|bank\s+in|bayar|pindahkan|(?:make|arrange)\s+(?:a|the)\s+(?:payment|transfer))\b"
+    r"(?:(?:transfer|wire|remit|pay|bank\s+in|bayar(?:an)?|pindahkan|(?:make|arrange)\s+(?:a|the)\s+(?:payment|transfer))\b"
     r"|send\s+(?:funds\b|money\b|(?:RM|MYR)\s*[0-9])"
     rf"|I\s+need\s+{MONEY}\s+(?:sent|transferred|wired|paid)\s+to\b)",
     re.IGNORECASE,
