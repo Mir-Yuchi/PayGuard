@@ -3,7 +3,7 @@ import { amount, channels, money, time } from "./api";
 import type { Action, Autonomy, Review, Source } from "./api";
 import { Autopilot } from "./Autopilot";
 import { Icon } from "./Icons";
-import { awaitsVerification, canCompare, comparison, destination, explanation, reusedSupplierReply, status, tone } from "./payment";
+import { awaitsVerification, canCompare, canRenewVerification, canRequestCorrection, comparison, destination, destinationDenial, explanation, reusedSupplierReply, status, tone } from "./payment";
 import type { Finding, Tone } from "./payment";
 import { AccountDigits, AccountFacts } from "./PaymentFacts";
 import { SourceThread } from "./SourceThread";
@@ -78,10 +78,11 @@ export function ReviewView({ review, mode, busy, onEdit, onAction, onInbox, onRe
   const claim = result.sender.claimed_staff;
   const rows = comparison(review);
   const pending = challenge && awaitsVerification(review);
-  const escalate = result.next_action === "escalate" && !closed;
+  const correction = canRequestCorrection(review);
+  const escalate = result.next_action === "escalate" && !closed && !correction && !pending;
   const state = tone(review);
+  const denied = destinationDenial(review);
   const changed = result.reasons.some(r => r.code === "destination_changed" || r.code === "denied_destination");
-  const denied = result.reasons.find(r => r.code === "denied_destination");
   const supervised = result.reasons.some(r => r.code === "supervised_mode");
   const name = result.fields?.supplier || result.supplier?.name;
   return <>
@@ -120,6 +121,8 @@ export function ReviewView({ review, mode, busy, onEdit, onAction, onInbox, onRe
               </> : <>
                 {escalate && <button className="btn btn-solid" disabled={busy} aria-expanded={escalation} onClick={() => setEscalation(!escalation)}>Escalate to the owner</button>}
                 {pending && <button className="btn btn-solid" disabled={busy} onClick={onInbox}>Open {challenge.role} reply</button>}
+                {correction && <button className="btn btn-solid" disabled={busy} onClick={() => onAction("correction")}>Request verified correction</button>}
+                {canRenewVerification(review) && <button className="btn btn-solid" disabled={busy} onClick={onRetry}>Request a new reply</button>}
                 {result.verdict === null && actions.includes("edit") && <button className="btn btn-solid" disabled={busy} onClick={onRetry}>Retry check</button>}
                 {canCompare(review) && <button className="btn btn-solid" disabled={busy} onClick={() => onAction("manual_compare")}>Compare manually</button>}
                 {actions.includes("approve") && <button className="btn btn-solid" disabled={busy} onClick={() => onAction("approve")}>Approve request</button>}
@@ -138,7 +141,7 @@ export function ReviewView({ review, mode, busy, onEdit, onAction, onInbox, onRe
           <h3>{review.state === "approved" ? "Approved under supervision" : "Manual comparison recorded"}</h3>
           <p>{name} · {destination(result.fields?.bank, result.fields?.account, true)} · {amount(review)}</p>
           <p>Revision {review.revision}</p></section>}
-        {denied && <section className="workflow-panel"><h3>Denied destination record</h3><p>{result.supplier?.name} · {destination(result.fields?.bank, result.fields?.account, true)}</p><p>{denied.detail}</p></section>}
+        {denied && <section className="workflow-panel"><h3>Denied destination record</h3><p>{name} · {destination(result.fields?.bank, result.fields?.account, true)}</p><p>{denied.detail}</p></section>}
         {escalation && <section className="workflow-panel"><h3>{claim?.name || "Independent escalation contact"}</h3>
           <p>{[claim?.phone, claim?.email].filter(Boolean).join(" · ") || "Use the independent contact in your company directory."}</p></section>}
       </div>

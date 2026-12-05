@@ -1,6 +1,6 @@
 export type Channel = "whatsapp" | "email" | "sms" | "invoice";
 export interface Source { channel: Channel; sender?: string | null; text: string }
-export type Action = "edit" | "approve" | "release" | "reject" | "manual_compare";
+export type Action = "edit" | "approve" | "release" | "reject" | "manual_compare" | "correction";
 export interface Contact { id: string; name: string; phone?: string | null; email?: string | null }
 export interface Supplier extends Contact {
   bank: string;
@@ -37,6 +37,7 @@ export interface Challenge {
   contact: string;
   status: "pending" | "confirmed" | "denied" | "expired";
   expires_at: string;
+  correction?: boolean;
 }
 export interface Review {
   id: string;

@@ -11,7 +11,7 @@ import { Reports } from "./Reports";
 import { ControlRoom } from "./ControlRoom";
 import { IconLibrary, Icon } from "./Icons";
 import { Navigation, RequestList, type Tab } from "./Shell";
-import { awaitsVerification, canCompare, destination, tone } from "./payment";
+import { awaitsVerification, canCompare, destination, tone, verificationRetryLocked } from "./payment";
 
 const blank: Source = { channel: "whatsapp", text: "" };
 const listPath = "/requests?pending=false";
@@ -97,7 +97,7 @@ function App() {
     setBusy(true); setError("");
     try { await task(); }
     catch (exc) {
-      if (exc instanceof ApiError && exc.status === 409 && current) {
+      if (exc instanceof ApiError && [409, 429].includes(exc.status) && current) {
         try { show(await api<Review>(pathFor(current))); await refreshList(); }
         catch { setInbox(null); setForm(null); setComparing(false); setCurrent(null); }
         setError(exc.message.replace(/[.]$/, "") + ". Review the current request before continuing.");
@@ -128,7 +128,8 @@ function App() {
     if (!current) return;
     if (kind === "manual_compare") { setPlay(false); setComparing(true); return; }
     void run(async () => {
-      show(await api<Review>(pathFor(current) + "/" + kind, { revision: current.revision })); await refreshList();
+      show(await api<Review>(pathFor(current) + "/" + kind, { revision: current.revision }));
+      await refreshList();
     });
   }
   function control(simulate: boolean) {
@@ -187,7 +188,8 @@ function App() {
 
   useEffect(() => {
     const ch = current?.challenge;
-    if (!current || !ch || !awaitsVerification(current) || busy || form || comparing || (tab !== "Inbox" && tab !== "Approved") || expiredCheck.current === ch.id) return;
+    if (!current || !ch || busy || form || comparing || (tab !== "Inbox" && tab !== "Approved") || expiredCheck.current === ch.id) return;
+    if (!awaitsVerification(current) && !verificationRetryLocked(current)) return;
     const timer = window.setTimeout(() => { expiredCheck.current = ch.id; openReview(current); }, Math.max(0, Date.parse(ch.expires_at) - Date.now() + 200));
     return () => clearTimeout(timer);
   }, [current, busy, form, comparing, tab]);

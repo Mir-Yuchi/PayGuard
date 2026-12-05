@@ -25,8 +25,28 @@ export function reusedSupplierReply({ result, challenge }: Review) {
 }
 
 export function awaitsVerification(review: Review) {
-  return review.state === "screened" && review.result.verdict === "ASK"
-    && review.challenge?.status === "pending" && !review.available_actions.includes("manual_compare");
+  return review.state === "screened" && review.challenge?.status === "pending"
+    && ((review.result.verdict === "ASK" && !review.available_actions.includes("manual_compare"))
+      || (review.result.verdict === "BLOCK" && review.challenge.correction === true));
+}
+
+export function destinationDenial(review: Review) {
+  return review.result.reasons.find(r => r.code === "denied_destination" || r.code === "owner_denied_destination");
+}
+
+export function verificationRetryLocked({ challenge }: Review) {
+  return challenge?.status === "expired" && Date.parse(challenge.expires_at) > Date.now();
+}
+
+export function canRequestCorrection(review: Review) {
+  return review.state === "screened" && review.result.verdict === "BLOCK" && !!destinationDenial(review)
+    && !awaitsVerification(review) && !verificationRetryLocked(review)
+    && !review.result.reasons.some(r => r.code === "split_payment");
+}
+
+export function canRenewVerification(review: Review) {
+  return review.state === "screened" && review.result.verdict === "ASK" && review.challenge?.status === "expired"
+    && !verificationRetryLocked(review) && review.available_actions.includes("edit") && !review.available_actions.includes("manual_compare");
 }
 
 export function status(review: Review) {
@@ -48,7 +68,7 @@ export function queueNote(review: Review) {
   if (challenge?.status === "expired") return "Verification expired";
   if (challenge?.status === "confirmed") return (challenge.role === "supplier" ? "Supplier" : "Owner") + " verified";
   if (challenge && awaitsVerification(review)) return (last_change?.startsWith("Approval removed") ? "Approval removed · " : "") + "Awaiting " + challenge.role;
-  if (result.reasons.some(r => r.code === "denied_destination")) return "Destination on hold";
+  if (destinationDenial(review)) return "Destination on hold";
   if (last_change?.startsWith("Approval removed")) return "Approval removed";
   return review.created_at ? new Date(review.created_at).toLocaleTimeString("en-MY", {
     timeZone: "Asia/Kuala_Lumpur", hour: "2-digit", minute: "2-digit",
@@ -73,6 +93,7 @@ export function explanation(review: Review) {
     return "Someone may be pretending to be " + claim.name + (claim.role === "owner" ? ", the owner." : ".");
   }
   if (challenge?.status === "denied") return "The " + challenge.role + " denied the payment details.";
+  if (challenge?.correction && awaitsVerification(review)) return "The destination remains blocked while the " + challenge.role + " reviews the correction.";
   if (result.verdict === "BLOCK" || result.verdict === null) return result.reasons[0]?.detail || "Review the screening evidence.";
   if (challenge?.status === "expired" && result.verdict === "ASK") return "The verification expired. This payment is on hold.";
   if (result.reasons.some(r => r.code === "supervised_mode")) {
@@ -94,7 +115,7 @@ export function comparison(review: Review): Finding[] {
   const currentTone = tone(review);
   const issue = currentTone === "blocked" ? "blocked" : "checking";
   const changed = has("destination_changed", "unverified_account_change");
-  const denied = has("denied_destination", "denied_instruction");
+  const denied = !!destinationDenial(review) || has("denied_instruction");
   const known = sender.status !== "unknown" && !!sender.name;
   const proposed = destination(fields?.bank, fields?.account, true);
   const saved = destination(supplier?.bank, supplier?.account, true);
