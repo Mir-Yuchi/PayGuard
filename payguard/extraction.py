@@ -42,7 +42,7 @@ class Extraction(BaseModel):
 
 SUPPLIER = r"[A-Za-z0-9][A-Za-z0-9 &.'-]{0,79}?"
 MONEY = r"(?:RM|MYR) *(?:[0-9]{1,3}(?:,[0-9]{3}){1,3}|[0-9]{1,12})(?:\.[0-9]{1,2})?"
-ACCOUNT = r"[0-9](?:[ -]?[0-9]){4,33}"
+ACCOUNT = r"[0-9](?:[ .-]?[0-9]){4,33}"
 INVOICE = r"[A-Z0-9][A-Z0-9-]{0,39}"
 SOURCE_MONEY = re.compile(rf"(?<!\w){MONEY}(?!\w|[.,][ \t]*\d|[ \t]+\d)", re.IGNORECASE)
 NUMBER_GROUPS = re.compile(r"[0-9]+(?:[ \t\u00a0,./_\u2010-\u2014\u2212-]+[0-9]+)*")
@@ -163,6 +163,18 @@ def _quotation(text: str, name: str, value: str) -> re.Match[str] | None:
         match = re.search(
             r"(?<!\w)(?<!\w[^\w\s])" + re.escape(value) + r"(?!\w|[^\w\s]\w)", text
         )
+        if name == "invoice" and match and re.fullmatch(ACCOUNT, value):
+            # Digit-only references can also be bank accounts. A verbatim quote
+            # establishes the invoice role only when the source identifies it.
+            labelled = re.search(
+                r"\b(?:invoice|invois|inv)\s*(?:no\.?|number|id)?[\s:#-]*$",
+                text[: match.start()],
+                re.IGNORECASE,
+            )
+            if not labelled:
+                template = TEMPLATE.fullmatch(text.strip())
+                if not template or template["invoice"] != value:
+                    return None
         if (
             name == "order_ref"
             and match

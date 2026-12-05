@@ -2,6 +2,9 @@ from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import Body, Depends, FastAPI, HTTPException
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from .autonomy import apply_mode, observe_outage
 from .autonomy import router as autonomy_router
@@ -38,6 +41,22 @@ app = FastAPI(
     title="PayGuard",
     description="Screen a synthetic payment instruction before human approval.",
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_error(request, exc: RequestValidationError):
+    if not any(
+        error["type"] in {"string_unicode", "string_nul"} for error in exc.errors()
+    ):
+        try:
+            return await request_validation_exception_handler(request, exc)
+        except UnicodeError:
+            # Invalid strings in extra fields, keys or raw bytes may surface only
+            # when FastAPI serializes its validation details.
+            pass
+    return JSONResponse(
+        status_code=422, content={"detail": "Request contains unsupported text."}
+    )
 
 
 def screen_in_workspace(request, method, fields):

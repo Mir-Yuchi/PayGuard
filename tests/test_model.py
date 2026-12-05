@@ -293,7 +293,7 @@ def test_only_complete_purchase_order_reference_is_returned(
     answer(sdk, FIELDS | {"order_ref": quoted})
     result = run_message(FREE_TEXT + f" Purchase order: {written}.")
     assert result["fields"]["order_ref"] == expected
-    assert result["verdict"] == ("ACT" if expected else "ASK")
+    assert result["verdict"] == "ASK"  # The cited order is for a different amount.
 
 
 def test_model_cannot_hide_a_second_account_as_an_order_reference(sdk):
@@ -356,3 +356,46 @@ def test_manglish_confidentiality_changes_verdict_with_same_destination_and_amou
     assert clean["fields"] == private["fields"]
     assert (clean["verdict"], private["verdict"]) == ("ACT", "BLOCK")
     assert "verification_suppressed" in {r["code"] for r in private["reasons"]}
+
+
+@pytest.mark.parametrize("bank", ["MBB", "Maybank Bhd", "Maybank"])
+def test_complete_dotted_account_matches_scoped_denial(sdk, bank):
+    fields = FIELDS | {"bank": bank, "account": "0012.3400.7899"}
+    answer(sdk, fields)
+    text = FREE_TEXT.replace("Maybank", bank).replace(
+        FIELDS["account"], fields["account"]
+    )
+    assert run_message(text)["verdict"] == "BLOCK"
+
+
+@pytest.mark.parametrize(
+    "label,expected", [("Invoice:", "9800-2266-1100"), ("Account:", None)]
+)
+def test_numeric_invoice_needs_source_role(label, expected):
+    value = "9800-2266-1100"
+    fields = extraction.Fields(**(FIELDS | {"invoice": value}))
+    text = FREE_TEXT.replace("Invoice INV-1048", f"{label} {value}")
+    assert extraction.grounded_fields(text, fields).invoice == expected
+
+
+@pytest.mark.parametrize(
+    ("bank", "account"),
+    [
+        (None, "0012 3400 7899"),
+        ("Maybank Islamic", "0012 3400 7899"),
+        ("Maybank", "12 3400 7899"),
+    ],
+)
+def test_inexact_denial_routes_to_review_with_reason(sdk, bank, account):
+    answer(sdk, FIELDS | {"bank": bank, "account": account})
+    text = FREE_TEXT.replace("Maybank", bank or "").replace(FIELDS["account"], account)
+    result = run_message(text)
+    assert result["verdict"] == "ASK"
+    assert "possible_denied_destination" in {r["code"] for r in result["reasons"]}
+
+
+def test_account_number_is_not_evidence_of_an_invoice(sdk):
+    answer(sdk, FIELDS | {"invoice": "9800-2266-1100"})
+    text = FREE_TEXT.replace("Invoice INV-1048", "Account: 9800-2266-1100")
+    result = run_message(text)
+    assert result["verdict"] == "ASK" and result["fields"]["invoice"] is None

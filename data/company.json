@@ -50,7 +50,9 @@
     }
   ],
   "bank_aliases": {
-    "Maybank Berhad": "Maybank"
+    "Maybank Berhad": "Maybank",
+    "Maybank Bhd": "Maybank",
+    "MBB": "Maybank"
   },
   "approved_orders": [
     {

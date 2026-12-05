@@ -24,11 +24,19 @@ class Payment(BaseModel):
 
 
 def normalized_account(value: str) -> str:
-    return re.sub(r"[ -]", "", value)
+    return re.sub(r"[ .-]", "", value)
 
 
 def normalized_name(value: str) -> str:
     return " ".join(value.casefold().split())
+
+
+ORDER_CITATION = re.compile(
+    r"\b(?:po(?:-(?=[\w-]*[0-9])|[0-9])|(?:purchase\s+order|po)\s*(?:no\.?\s*)?[:#]\s*\w"
+    r"|(?:purchase\s+order|po)\s+(?:no\.?\s+)?"
+    r"(?=[\w-]*[0-9])[\w-]+)",
+    re.IGNORECASE,
+)
 
 
 def approved_order_matches(
@@ -68,7 +76,18 @@ def paid_invoice_finding(
     supplier_payments = [row for row in payments if row.supplier_id == supplier_id]
     ref = invoice.casefold()
     exact = [row for row in supplier_payments if row.invoice_no.casefold() == ref]
-    for row in exact:
+    compact = re.sub(r"[\W_]", "", ref)
+    formatting_matches = [
+        row
+        for row in supplier_payments
+        if compact and re.sub(r"[\W_]", "", row.invoice_no.casefold()) == compact
+    ]
+    # A unique formatted reference can corroborate altered payment details.
+    # Several distinct paid IDs with that spelling need reconciliation first.
+    candidates = exact or formatting_matches
+    if len({row.invoice_no.casefold() for row in candidates}) > 1:
+        candidates = []
+    for row in candidates:
         if (
             row.amount is not None
             and amount_sen is not None
@@ -101,14 +120,25 @@ def paid_invoice_finding(
             "paid_invoice",
             "The register already records payment for this supplier invoice. Verify the original payment.",
         )
-    compact = re.sub(r"[\W_]", "", ref)
-    if compact and any(
-        re.sub(r"[\W_]", "", row.invoice_no.casefold()) == compact
-        for row in supplier_payments
+    serial = invoice_serial_key(invoice)
+    if formatting_matches or any(
+        invoice_serial_key(row.invoice_no) == serial for row in supplier_payments
     ):
         return (
             "ASK",
             "possible_paid_invoice",
-            "A paid invoice for this supplier differs only in formatting. Verify the original.",
+            "The reference resembles a paid invoice for this supplier. Verify the original.",
         )
     return None
+
+
+def invoice_serial_key(reference: str) -> str:
+    compact = re.sub(r"[\W_]", "", reference.casefold())
+
+    def serial(match):
+        digits = match.group().replace("o", "0")
+        return digits.lstrip("0") or "0"
+
+    # Only the numeric suffix can contain padding or an OCR zero. Keep the
+    # supplier's alphabetic prefix intact and reserve this comparison for ASK.
+    return re.sub(r"[0-9][0-9o]*$", serial, compact)

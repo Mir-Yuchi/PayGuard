@@ -38,7 +38,18 @@ pytestmark = pytest.mark.usefixtures("snapshot_screening")
         ("4800.10", "4800.11", {}, "BLOCK", "altered_paid_invoice"),
         ("MAYBANK", "Other Bank", {}, "BLOCK", "altered_paid_invoice"),
         ("0012", "9012", {}, "BLOCK", "altered_paid_invoice"),
-        ("4800.10", "4801", {"invoice_no": "INV1000"}, "ASK", "possible_paid_invoice"),
+        ("4800.10", "4801", {"invoice_no": "INV1000"}, "BLOCK", "altered_paid_invoice"),
+        ("0012", "9012", {"invoice_no": "INV1000"}, "BLOCK", "altered_paid_invoice"),
+        ("INV-1000", "INV-01000", {}, "ASK", "possible_paid_invoice"),
+        ("INV-1000", "INV-1OOO", {}, "ASK", "possible_paid_invoice"),
+        (
+            "4800.10",
+            "4801",
+            {"invoice_no": "INV-01000"},
+            "ASK",
+            "possible_paid_invoice",
+        ),
+        ("INV-1000", "INV-1001", {}, "ACT", "checks_passed"),
         ("0012", "9012", {"bank": None, "account": None}, "ASK", "paid_invoice"),
         ("0012", "9012", {"account": "****7841"}, "ASK", "paid_invoice"),
         ("4800.10", "4800.11", {"account": None}, "BLOCK", "altered_paid_invoice"),
@@ -135,3 +146,30 @@ def test_only_a_whole_open_order_for_this_supplier_and_amount_clears_the_hold(
     assert (
         approved_order_matches(source, quote, supplier, amount_sen, orders) is expected
     )
+
+
+@pytest.mark.parametrize(
+    ("order_changes", "quoted", "hold"),
+    [
+        ({"amount": "4800.10"}, ORDER_REF, False),
+        ({}, ORDER_REF, True),
+        ({"amount": "4800.10", "supplier_id": "SUP-02"}, ORDER_REF, True),
+        ({"amount": "4800.10", "status": "paid"}, ORDER_REF, True),
+        ({"id": "PO-7777"}, ORDER_REF, True),
+        ({"id": "PO-7777"}, None, True),
+    ],
+)
+def test_cited_order_is_checked_even_for_routine_amounts(order_changes, quoted, hold):
+    from payguard.screening import read_register, screen
+
+    register = read_register()
+    register.approved_orders = [ApprovedOrder.model_validate(ORDER | order_changes)]
+    fields = extraction.extract(SOURCE.replace("INV-1000", "INV-1001"), "email")[
+        1
+    ].fields
+    fields.order_ref = quoted
+    parsed = extraction.Extraction(fields=fields, instruction_count=1, concerns=[])
+    msg = SOURCE.replace("INV-1000", "INV-1001") + f" Purchase order: {ORDER_REF}."
+    result = screen(msg, "model", parsed, register)
+    assert result.verdict == ("ASK" if hold else "ACT")
+    assert any(reason.code == "order_mismatch" for reason in result.reasons) == hold

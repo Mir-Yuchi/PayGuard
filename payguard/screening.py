@@ -17,9 +17,11 @@ from .extraction import (
     payment_evidence_issue,
 )
 from .orders import (
+    ORDER_CITATION,
     ApprovedOrder,
     Payment,
     approved_order_matches,
+    normalized_account,
     normalized_name,
     paid_invoice_finding,
 )
@@ -379,6 +381,19 @@ def screen(
                             detail=f"Supplier denied this destination. Verification: {denied.event_id}.",
                         )
                     )
+                elif (
+                    denied.supplier_id == supplier.id
+                    and fields.account
+                    and not same_destination(register, supplier, fields)
+                    and normalized_account(denied.account).lstrip("0")
+                    == normalized_account(fields.account).lstrip("0")
+                ):
+                    holds.append(
+                        Reason(
+                            code="possible_denied_destination",
+                            detail="The number resembles a previously denied destination. Verify the bank and all digits, including leading zeros.",
+                        )
+                    )
             if (
                 fields.bank
                 and fields.account
@@ -393,6 +408,13 @@ def screen(
             order_used = approved_order_matches(
                 text, fields.order_ref, supplier.id, amount, register.approved_orders
             )
+            if not order_used and (fields.order_ref or ORDER_CITATION.search(text)):
+                holds.append(
+                    Reason(
+                        code="order_mismatch",
+                        detail="The cited purchase order does not match one open order for this supplier and amount.",
+                    )
+                )
             if (
                 supplier.trust_ceiling_sen is not None
                 and amount is not None

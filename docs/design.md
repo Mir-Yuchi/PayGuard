@@ -81,7 +81,7 @@ Use the synthetic [company register](../data/company.json) as the starting snaps
 | Unknown sender announces new supplier bank details | ASK. Use an independent saved supplier contact to verify the change. |
 | Unknown sender claims internal authority and instructs payment to a new payee or destination | BLOCK on that first payment instruction. |
 
-Keep account numbers as strings with leading zeros. Resolve the named supplier before comparing its bank and account. Preserve the destination of a historical payment when available. Hold an already-paid invoice for review when its historical destination is unavailable.
+Keep account numbers as strings with leading zeros. Spaces, hyphens and grouping dots between digits are display separators. For a recorded denial, BLOCK requires the same supplier, the bank from the directory (including a listed alias), and all account digits. A missing bank, a different bank or missing leading zeros leaves an unresolved match at ASK. A lookalike payee with changed details can independently trigger BLOCK. Resolve the named supplier before comparing its bank and account. Preserve the destination of a historical payment when available. Hold an already-paid invoice for review when its historical destination is unavailable.
 
 For each legitimate large payment, add an entry to `approved_orders[]` and include its full, case-sensitive ID in the incoming message. The extractor returns that quote as `fields.order_ref`. The amount check accepts exactly one order with that ID, `status: "open"`, the same `supplier_id` and the exact amount to the sen. In the example below, `48000` means RM48,000. The optional `approved_by` and `date` fields describe the source record.
 
@@ -89,7 +89,7 @@ For each legitimate large payment, add an entry to `approved_orders[]` and inclu
 {"id":"PO-2026-0113","supplier_id":"SUP-01","amount":48000,"approved_by":"STAFF-01","date":"2026-11-28","status":"open"}
 ```
 
-With matching bank details and the other checks clear, that payment gets ACT. A foreign or paid order, a missing ID or a one-sen mismatch leaves the oversized payment at ASK. A valid order clears only the amount check. Simulated release marks the order paid in the same transaction, so a second invoice cannot reuse it.
+With matching bank details and the other checks clear, that payment gets ACT. A foreign or paid order, a missing ID or a one-sen mismatch leaves the oversized payment at ASK. An explicit purchase-order reference must match one open order for this supplier and amount even within the usual range. An invalid or unverified reference requires ASK. A valid order clears only the amount check. Simulated release marks the order paid in the same transaction, so a second invoice cannot reuse it.
 
 | Reason to intervene | Expected route |
 |---|---|

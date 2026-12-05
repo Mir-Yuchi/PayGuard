@@ -223,3 +223,51 @@ def test_unnamed_payee_with_a_grounded_bank_and_full_account(
         fields=fields, instruction_count=1, concerns=["claimed_authority", "urgency"]
     )
     assert assess_sender(text, None, register, fields, parsed).risk == risk
+
+
+@pytest.mark.parametrize(
+    "verb",
+    [
+        "I need to transfer",
+        "You should pay",
+        "Please urgently transfer",
+        "Please remit",
+    ],
+)
+def test_independent_owner_payment_routing_during_extraction_outage(register, verb):
+    text = (
+        f"This is Farid. {verb} RM95,000 to a new payee, Tanjung Demo Trading, "
+        "at Demo Bank account 0000 1111 2222."
+    )
+    assert (
+        assess_sender(text, None, register, None, None).risk == "possible_impersonation"
+    )
+
+
+@pytest.mark.parametrize(
+    "label", ["account number", "acc", "a/c", "account:", "acc no."]
+)
+def test_fallback_accepts_common_account_labels_without_extraction(register, label):
+    base = f"Farid here. Please transfer RM95,000 to Demo Bank {label} "
+    assert (
+        assess_sender(base + "0000 1111 2222.", None, register, None, None).risk
+        == "possible_impersonation"
+    )
+    assert (
+        assess_sender(base + "0000 1111 0000.", None, register, None, None).risk is None
+    )
+
+
+def test_sender_evidence_is_unchanged_by_blank_lines_in_pasted_text(register):
+    text = "Quarterly accounts"
+    assert assess_sender(
+        text + "\n" * 128, None, register, None, None
+    ) == assess_sender(text, None, register, None, None)
+
+
+@pytest.mark.parametrize("destination", ["0000 1111:0000", "0000 1111\n0000"])
+def test_fallback_does_not_block_on_fragment_of_uncertain_account(
+    register, destination
+):
+    text = f"Farid here. Please transfer RM950 to Demo Bank account: {destination}."
+    assert assess_sender(text, None, register, None, None).risk is None

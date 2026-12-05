@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field
 
-from .extraction import ACCOUNT, MONEY, Extraction, Fields
+from .extraction import ACCOUNT, MONEY, NUMBER_GROUPS, Extraction, Fields
 from .orders import normalized_account
 
 if TYPE_CHECKING:
@@ -57,8 +57,9 @@ CLAIM = re.compile(
 )
 TRANSFER = re.compile(
     r"(?:^\s*|[.!?;:,\n–—]\s*|\b(?:please|kindly|tolong|can you|could you|need you to|"
-    r"want you to|you must)\s+)"
-    r"(?:(?:transfer|wire|pay|bank\s+in|bayar|pindahkan|(?:make|arrange)\s+(?:a|the)\s+(?:payment|transfer))\b"
+    r"want you to|I need to|you should|you must)\s+)"
+    r"(?:urgently\s+)?"
+    r"(?:(?:transfer|wire|remit|pay|bank\s+in|bayar|pindahkan|(?:make|arrange)\s+(?:a|the)\s+(?:payment|transfer))\b"
     r"|send\s+(?:funds\b|money\b|(?:RM|MYR)\s*[0-9])"
     rf"|I\s+need\s+{MONEY}\s+(?:sent|transferred|wired|paid)\s+to\b)",
     re.IGNORECASE,
@@ -74,6 +75,11 @@ CHANGE_NOTICE = re.compile(
     r"|\b(?:change|update|replace)\s+(?:(?:our|the|your|my|supplier['’]s|bank)\s+)*(?:account|details)\b",
     re.IGNORECASE,
 )
+ACCOUNT_LABEL = re.compile(
+    r"\b(?:account|acc|a/c|akaun)\b(?:[ \t]+(?:number|no\.?))?[ \t]*[:#]?[ \t]*",
+    re.IGNORECASE,
+)
+ACCOUNT_CONTINUES = re.compile(r"[\w/-]|[.:\s]+\d")
 
 
 def claims_name(text: str, person: Staff) -> bool:
@@ -115,14 +121,15 @@ def new_destination(text: str, fields: Fields | None, register: "Register") -> b
     if NEW_PAYEE.search(text):
         return True
     # During an extraction outage, use a complete, explicitly labelled destination.
-    account = re.search(
-        rf"\b(?:account|acc(?:ount)?\s+no\.?|akaun)\s*[:#]?\s+({ACCOUNT})(?![\w/-]|[ \t-]*[0-9]|\.[0-9])",
-        text,
-        re.IGNORECASE,
-    )
-    if account:
-        digits = normalized_account(account[1])
-        return all(digits != normalized_account(s.account) for s in register.suppliers)
+    for label in ACCOUNT_LABEL.finditer(text):
+        number = NUMBER_GROUPS.match(text, label.end())
+        if not number or not re.fullmatch(ACCOUNT, number.group()):
+            continue
+        if ACCOUNT_CONTINUES.match(text, number.end()):
+            continue
+        digits = normalized_account(number.group())
+        if all(digits != normalized_account(s.account) for s in candidates):
+            return True
     return False
 
 
@@ -136,6 +143,10 @@ def assess_sender(
     evidence = SenderAssessment(contact=sender)
     if register is None:
         return evidence
+    # Preserve line boundaries used by signatures, but drop empty lines and
+    # collapse padding before scanning prose. The original source stays intact.
+    lines = (" ".join(line.split()) for line in text.splitlines())
+    text = "\n".join(line for line in lines if line)
     contact = normalized_contact(sender)
     if contact:
         matches = [
