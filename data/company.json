@@ -1,0 +1,15 @@
+{
+  "synthetic": true,
+  "company": {"name": "Contoh Demo Sdn Bhd", "location": "Shah Alam, Selangor"},
+  "suppliers": [
+    {"id": "SUP-01", "name": "Meranti Office Supply", "bank": "Maybank", "account": "0012 3400 7841", "amount_min": 1000, "amount_max": 6000, "phone": "+60 00 000 0000 (demo)", "category": "Office supplies", "terms": "Net 30"}
+  ],
+  "payments": [
+    {"id": "PAY-01", "supplier_id": "SUP-01", "amount": 4800, "date": "2026-10-14", "invoice_no": "INV-1000"}
+  ],
+  "staff": [],
+  "verified_bank_changes": [],
+  "denied_destinations": [
+    {"supplier_id": "SUP-01", "bank": "Maybank", "account": "0012 3400 7899", "event_id": "DEMO-CALL-01"}
+  ]
+}
