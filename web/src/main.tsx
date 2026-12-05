@@ -207,7 +207,7 @@ function App() {
       {comparing && current && <CompareForm review={current} busy={busy} onSave={compare} onCancel={() => setComparing(false)}/>}
       {detail && <ReviewView key={current.id + current.revision + current.state} review={current} busy={busy} onEdit={() => edit(current.source, true)}
         onAction={action} onInbox={openInbox} onRefresh={() => openReview(current)} onRetry={() => submit(current.source, true)}
-        onControl={control} onCopy={() => edit(current.source)} onReplay={replay} backLabel={tab === "Approved" ? "Approved" : "Inbox"} onBack={() => selectTab(tab)}/>}
+        onCopy={() => edit(current.source)} onReplay={replay} backLabel={tab === "Approved" ? "Approved" : "Inbox"} onBack={() => selectTab(tab)}/>}
       {overview && tab === "Reports" && <Reports onBack={() => selectTab("Control room")}/>}
       {overview && tab === "Control room" && <ControlRoom mode={mode} history={modeHistory} busy={busy} running={runningControl} onRun={control} onRefresh={() => void refreshList()}
         onHeld={held ? () => openReview(held) : undefined} onReports={() => selectTab("Reports")}/>}

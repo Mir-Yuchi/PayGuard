@@ -52,7 +52,7 @@ function Provenance({ review }: { review: Review }) {
   return <div className="provenance">
     {reusedSupplierReply(review) ? <p className="provenance-line"><strong>Verified by supplier reply · reused</strong></p>
       : <p className="provenance-line"><strong>Account verified by {supplier.verification_source || "saved contact"}</strong> on {time(supplier.verified_at)}.</p>}
-    {review.verification_reuse_count != null && <p className="provenance-line">Checks saved: <strong>{review.verification_reuse_count}</strong>.</p>}
+    {(review.verification_reuse_count ?? 0) > 0 && <p className="provenance-line">Checks saved: <strong>{review.verification_reuse_count}</strong>.</p>}
     {supplier.trust_ceiling_sen != null && <p>Verified up to {money(supplier.trust_ceiling_sen / 100)} across 24 hours.</p>}
   </div>;
 }
@@ -65,9 +65,9 @@ export function CheckingView({ source, previous }: { source: Source; previous?: 
   </section>;
 }
 
-export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh, onRetry, onCopy, onReplay, onBack, backLabel, onControl }: {
+export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh, onRetry, onCopy, onReplay, onBack, backLabel }: {
   review: Review; busy: boolean; onEdit: () => void; onAction: (a: Action) => void;
-  onInbox: () => void; onRefresh: () => void; onRetry: () => void; onCopy: () => void; onReplay: () => void; onBack: () => void; backLabel: string; onControl: (simulate: boolean) => void;
+  onInbox: () => void; onRefresh: () => void; onRetry: () => void; onCopy: () => void; onReplay: () => void; onBack: () => void; backLabel: string;
 }) {
   const { source, result, challenge, available_actions: actions } = review;
   const [escalation, setEscalation] = useState(false);
@@ -103,7 +103,10 @@ export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh,
             <p className="verdict-reason">{explanation(review)}</p>
             {changed && <div className="account-comparison"><h3>{denied ? "Denied destination" : "Verify account change"}</h3><AccountFacts review={review}/></div>}
             {pending && <p className="verdict-status"><span className="wait-spin" aria-hidden="true"/><span>Waiting for the {challenge.role} at <b>{challenge.contact}</b>. Reply due {time(challenge.expires_at)}.</span></p>}
-            {result.supplier?.verified_at && <Provenance review={review}/>}
+            {review.receipt_id ? <section className="provenance receipt" aria-label="Receipt">
+              <p>{[amount(review), destination(result.fields?.bank, result.fields?.account, true), review.released_at && time(review.released_at)].filter(Boolean).join(" · ")}</p>
+              <p>Receipt <span title={review.receipt_id}>{review.receipt_id.slice(0, 4)}…{review.receipt_id.slice(-4)}</span></p>
+            </section> : result.supplier?.verified_at && <Provenance review={review}/>}
             {state === "blocked" && !closed && <p className="verdict-order">Do not pay.</p>}
             <div className="verdict-actions">
               {rejecting ? <>
@@ -118,7 +121,7 @@ export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh,
                 {actions.includes("release") && <button className="btn btn-solid" disabled={busy} onClick={() => onAction("release")}>Release demo payment</button>}
                 {state === "ready" && actions.includes("edit") && <button className="btn btn-quiet" onClick={onEdit} disabled={busy}>Edit request</button>}
                 {state !== "ready" && actions.includes("reject") && <button className="btn btn-quiet" disabled={busy} onClick={() => setRejecting(true)}>Reject request</button>}
-                {closed && <button className="btn btn-solid" onClick={onCopy}>Use as new request</button>}
+                {closed && <button className="btn btn-quiet" onClick={onCopy}>Copy into new request</button>}
               </>}
             </div>
             {pending && <p className="verdict-note">Only the saved recipient can confirm these details.</p>}
@@ -133,15 +136,6 @@ export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh,
         {denied && <section className="workflow-panel"><h3>Denied destination record</h3><p>{result.supplier?.name} · {destination(result.fields?.bank, result.fields?.account, true)}</p><p>{denied.detail}</p></section>}
         {escalation && <section className="workflow-panel"><h3>{claim?.name || "Independent escalation contact"}</h3>
           <p>{[claim?.phone, claim?.email].filter(Boolean).join(" · ") || "Use the independent contact in your company directory."}</p></section>}
-        {review.receipt_id && <section className="workflow-panel"><h3>Receipt</h3><p>{review.receipt_id}</p>
-          <p>{amount(review)} · {destination(result.fields?.bank, result.fields?.account, true)} · Revision {review.revision}</p></section>}
-        {review.last_change && !closed && <p className="change">{review.last_change}</p>}
-        {!closed && (supervised || result.supplier?.verified_at) && <aside className="demo-panel">
-          <p className="demo-head"><span className="demo-tag">Demo only</span><strong className="demo-title">Control check</strong></p>
-          <p className="demo-hint">Run the live controls or simulate a model outage in this workspace.</p>
-          <div className="demo-actions"><button disabled={busy} className="btn-demo" onClick={() => onControl(false)}>Run live controls</button>
-            <button disabled={busy} className="btn-demo" onClick={() => onControl(true)}>Simulate outage</button></div></aside>}
-        {challenge && challenge.status !== "pending" && !reusedSupplierReply(review) && <p className="change">{challenge.role === "owner" ? "Owner" : "Supplier"} verification {challenge.status} · {challenge.contact}</p>}
       </div>
       <div className="context"><Checks rows={rows} state={state}/>
         <SourceThread rows={rows} review={review} busy={busy} onEdit={state !== "ready" && actions.includes("edit") ? onEdit : undefined}/>

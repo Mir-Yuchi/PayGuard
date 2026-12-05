@@ -43,12 +43,13 @@ export function RequestList({ reviews, current, tab, busy, queueError, onNew, on
     <ul className="requests">{rows.map(r => {
       const claim = r.result.sender.claimed_staff;
       const active = r.id === current;
+      const note = queueNote(r);
       return <li key={r.id}><button className={"request" + (active ? " is-selected" : "")} disabled={busy}
         aria-current={active ? "true" : undefined} onClick={() => onSelect(r)}>
         <span className="request-source" aria-label={channels[r.source.channel]}><Icon name={r.source.channel === "whatsapp" ? "chat" : r.source.channel === "sms" ? "sms" : "mail"}/></span>
         <span className="request-main"><span className="request-who">{claim && r.result.sender.status === "unknown" ? "Unknown sender" : payee(r)}</span>
           <Money compact review={r}/><span className="request-status"><span className={"dot state-" + tone(r)} aria-hidden="true"><span className="dot-ring"/></span>
-          <span><b>{status(r)}</b>{" · " + queueNote(r)}</span></span>
+          <span><b>{status(r)}</b>{note && " · " + note}</span></span>
         </span></button></li>;
     })}</ul>
     {!rows.length && !busy && !queueError && <p className="inbox-empty">{approved ? "No approved requests" : "No pending requests"}</p>}

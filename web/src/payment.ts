@@ -30,7 +30,7 @@ export function awaitsVerification(review: Review) {
 }
 
 export function status(review: Review) {
-  if (review.state === "released") return "Demo payment released";
+  if (review.state === "released") return "Payment released";
   if (review.state === "rejected") return "Request rejected";
   if (review.state === "approved") return "Approved for release";
   return { blocked: "Blocked", checking: "Needs checking", ready: "Ready to pay", neutral: "Could not check, retry" }[tone(review)];
@@ -50,7 +50,9 @@ export function queueNote(review: Review) {
   if (challenge && awaitsVerification(review)) return (last_change?.startsWith("Approval removed") ? "Approval removed · " : "") + "Awaiting " + challenge.role;
   if (result.reasons.some(r => r.code === "denied_destination")) return "Destination on hold";
   if (last_change?.startsWith("Approval removed")) return "Approval removed";
-  return "Revision " + revision;
+  return review.created_at ? new Date(review.created_at).toLocaleTimeString("en-MY", {
+    timeZone: "Asia/Kuala_Lumpur", hour: "2-digit", minute: "2-digit",
+  }) : "";
 }
 
 export function payee(review: Review) {

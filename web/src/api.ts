@@ -47,6 +47,8 @@ export interface Review {
   challenge: Challenge | null;
   approval_revision: number | null;
   receipt_id: string | null;
+  created_at?: string | null;
+  released_at?: string | null;
   available_actions: Action[];
   verification_reuse_count: number | null;
   last_change: string | null;

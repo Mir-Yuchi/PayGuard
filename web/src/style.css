@@ -783,7 +783,7 @@ body[data-page="reports"] .reports { display: block; }
 .decision { container-type: inline-size; min-width: 0; }
 .amount { font-size: min(96px, 21cqw); }
 .amount[data-length="long"] { font-size: min(58px, 11cqw); }
-.payee, .check-pair dd, .bubble, .sender-number, .workflow-panel, .details, .change { overflow-wrap: anywhere; }
+.payee, .check-pair dd, .bubble, .sender-number, .workflow-panel, .details { overflow-wrap: anywhere; }
 
 .icon-library { position: absolute; }
 .nav-icon { display: inline-flex; }
@@ -797,7 +797,7 @@ button:disabled { opacity: .55; cursor: default; }
 .text-action:hover, .link:hover { color: var(--ink); }
 .section-title .text-action { margin-left: auto; }
 .verdict-body .btn { line-height: 1.15; }
-.workflow-panel, .change { margin-top: 18px; padding: 16px 18px; border-radius: var(--r-row); background: var(--night-raised); box-shadow: var(--lift-surface); }
+.workflow-panel { margin-top: 18px; padding: 16px 18px; border-radius: var(--r-row); background: var(--night-raised); box-shadow: var(--lift-surface); }
 .workflow-panel h3, .examples h2 { font-size: 16px; letter-spacing: -.015em; }
 .workflow-panel p + p, .workflow-panel h3 + p { margin-top: 6px; }
 .workflow-panel p, .details { color: var(--ink-2); }
@@ -936,3 +936,6 @@ textarea { min-height: 150px; resize: vertical; line-height: 1.6; }
   .recipient .scope dd + dt { margin-top: 8px; }
   .recipient .decisions { margin-top: 16px; }
 }
+
+.verdict .receipt { color: var(--ink-2); background: var(--night-raised); padding: 10px 12px; border-radius: 10px; font-size: 13px; }
+.verdict .receipt p + p { margin-top: 4px; }
