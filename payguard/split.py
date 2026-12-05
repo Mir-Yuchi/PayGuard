@@ -12,7 +12,9 @@ from .extraction import (
     grounded_fields,
     payment_evidence_issue,
 )
+from .installments import installment_members
 from .orders import normalized_account, normalized_name
+from .senders import normalized_contact
 
 LIMIT_SEN = 5_000_000
 PAY_PREFIX = r"(?:[-*•]\s+|\d{1,2}[.)]\s+)?(?:then\s+)?(?:please\s+)?pay\s+"
@@ -90,14 +92,24 @@ def members(register, instructions):
     return groups
 
 
-def source_members(register, text, parsed):
+def multi_members(register, text):
     explicit = explicit_instructions(text)
     if explicit:
         return members(register, explicit)
+    return installment_members(register, text)
+
+
+def source_members(register, text, parsed, sender=None):
+    grouped = multi_members(register, text)
+    if grouped:
+        return grouped
     if parsed and parsed.instruction_count == 1:
         fields = grounded_fields(text, parsed.fields)
         if fields == parsed.fields and not payment_evidence_issue(
-            text, fields, require_complete=False
+            text,
+            fields,
+            require_complete=False,
+            channel_contact=normalized_contact(sender),
         ):
             return members(register, [(text, fields)])
     return {}
@@ -122,7 +134,7 @@ def split_detail(groups, history):
 
 
 def message_split_detail(register, text):
-    return split_detail(members(register, explicit_instructions(text)), {})
+    return split_detail(multi_members(register, text), {})
 
 
 class SplitWindow:
@@ -138,7 +150,10 @@ class SplitWindow:
                 else None
             )
             for group, additions in source_members(
-                register, record["source"]["text"], parsed
+                register,
+                record["source"]["text"],
+                parsed,
+                record["source"].get("sender"),
             ).items():
                 merge_members(self.groups[group], additions)
 

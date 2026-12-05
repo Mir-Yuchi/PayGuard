@@ -313,3 +313,164 @@ def test_bundle_contributes_each_invoice_to_persisted_history_even_if_model_unav
     assert first["result"]["verdict"] == "BLOCK" and "3 distinct" in split(first)
     ok(action(api, second, "reject"))
     assert not split(lookup(api, first))
+
+
+FREE_DEST = "Payee: Pandan Demo Traders. Bank: Maybank. Account: 9876 5432 1000."
+
+
+@pytest.mark.parametrize(
+    ("message", "total"),
+    [
+        (
+            "Transfer RM27,000 on Monday, RM27,000 on Tuesday, and RM27,000 on Wednesday. Total RM81,000.",
+            "81,000.00",
+        ),
+        (
+            "Please make three transfers: Monday RM27 000; Tuesday RM27 000; Wednesday RM27 000. Invoice total RM81 000.",
+            "81,000.00",
+        ),
+        (
+            "Tolong bayar RM27k Isnin, RM27k Selasa dan RM27k Rabu ke akaun baru ni. Jumlah RM81k.",
+            "81,000.00",
+        ),
+        (
+            "Bank in MYR30,000 at 09:30 on 18/12/2026, then send RM20,000.01 on 26/12/2026.",
+            "50,000.01",
+        ),
+        (
+            "Please split the payment into RM26,000 and RM26,000. Our remaining balance is RM5,000.",
+            "52,000.00",
+        ),
+        (
+            "Please transfer RM20,000 today. The invoice subtotal is RM80,000. Transfer RM31,000 tomorrow.",
+            "51,000.00",
+        ),
+    ],
+)
+def test_prose_split_independent_of_model_count_or_concerns(message, total):
+    from payguard.screening import read_register, screen
+
+    text = FREE_DEST + " " + message
+    parsed = compound_extraction().model_copy(
+        update={"instruction_count": 1, "concerns": []}
+    )
+    for evidence in (parsed, None):
+        result = screen(text, "model", evidence, read_register())
+        detail = next(
+            (r.detail for r in result.reasons if r.code == "split_payment"), None
+        )
+        assert result.verdict == "BLOCK" and detail and f"RM{total}" in detail
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Please pay RM28,000 tomorrow. Invoice subtotal RM26,000 and tax RM2,000. Total RM28,000.",
+        "Please pay RM27,000 Monday. Last week we already paid RM27,000.",
+        "Please transfer RM25,000 now and RM25,000 tomorrow.",
+        "If approved, transfer RM27,000 Monday and RM27,000 Wednesday.",
+        "The invoice states RM28,000 for hardware and RM25,000 for services. Please check the invoice.",
+        "Please pay RM28,000 today and refund the customer RM25,000 tomorrow.",
+        "Please transfer RM27,000 on Monday. Send RM27,000 on Tuesday to another account 7777 2222 1010.",
+        "Please send RM27,000 Monday or RM27,000 Wednesday.",
+    ],
+)
+def test_prose_split_does_not_add_unrelated_or_ambiguous_amounts(message):
+    from payguard.screening import read_register, screen
+
+    result = screen(
+        FREE_DEST + " " + message, "model", compound_extraction(), read_register()
+    )
+    assert "split_payment" not in {r.code for r in result.reasons}
+
+
+def test_prose_split_excludes_a_trusted_destination():
+    from payguard.screening import read_register, screen
+
+    text = "Meranti Office Supply, Maybank account 0012 3400 7841. Transfer RM27,000 Monday and RM27,000 Tuesday."
+    assert "split_payment" not in {
+        r.code for r in screen(text, "model", None, read_register()).reasons
+    }
+
+
+def test_free_form_schedule_and_new_instruction_combine_in_arrival_window(
+    api, monkeypatch
+):
+    monkeypatch.setattr(
+        extraction,
+        "model_extract",
+        lambda *_: compound_extraction().model_copy(
+            update={"instruction_count": 1, "concerns": []}
+        ),
+    )
+    scheduled = {
+        "channel": "email",
+        "text": FREE_DEST
+        + " Transfer RM18,000 on Monday and RM17,000 next Thursday. Invoice total RM35,000.",
+    }
+    row = ok(api.post("/requests", json=scheduled))
+    assert not split(row)
+    ok(api.post("/requests", json=scheduled))
+    other = submit(
+        api,
+        "INV-301",
+        "15000.01",
+        payee="Pandan Demo Traders",
+        account="9876 5432 1000",
+    )
+    assert "3 distinct" in split(other) and "RM50,000.01" in split(other)
+    assert "RM50,000.01" in split(lookup(api, row))
+
+
+def test_equation_total_is_not_an_extra_installment():
+    from payguard.screening import read_register, screen
+
+    text = (
+        FREE_DEST
+        + " Please transfer RM27,000 Monday + RM27,000 Tuesday + RM27,000 Wednesday = RM81,000."
+    )
+    result = screen(text, "model", None, read_register())
+    assert any(
+        r.code == "split_payment"
+        and "3 distinct" in r.detail
+        and "RM81,000.00" in r.detail
+        for r in result.reasons
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "From our Maybank account 9876 5432 1000, please pay RM27,000 Monday and RM27,000 Tuesday.",
+        "Maybank account 9876 5432 1000. Transfer RM27,000 to Pandan Traders on Monday. Transfer RM27,000 to Bunga Supply on Tuesday.",
+    ],
+)
+def test_prose_split_requires_one_shared_destination(text):
+    from payguard.screening import read_register, screen
+
+    assert not any(
+        r.code == "split_payment"
+        for r in screen(text, "model", None, read_register()).reasons
+    )
+
+
+def test_split_history_counts_phone_header_only_with_matching_channel_sender():
+    from payguard.screening import read_register
+    from payguard.split import SplitWindow, source_members
+
+    register = read_register()
+    body = source("INV-214", "27000")["text"]
+    _, fields = extraction.extract(body, "email")
+    sender = "+60 10-000 0202"
+    text = f"From: {sender}\n{body}"
+    groups = source_members(register, text, fields, sender)
+    assert groups
+    assert not source_members(register, text, fields, "+60 10-000 0303")
+    row = {
+        "id": uuid4(),
+        "content": {
+            "source": {"text": text, "sender": sender},
+            "extraction": fields.model_dump(),
+        },
+    }
+    assert SplitWindow(register, [row]).groups == groups
