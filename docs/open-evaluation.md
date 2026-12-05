@@ -46,3 +46,9 @@ Use the two inputs from the team's v2 handoff to repeat the evaluation. [Runner 
 |---|---|
 | `open_cases.json` | `04a9bae979f8c7a5fa1751a8da1086392f77d8e8af9025953171f61e0fcb4b2b` |
 | `company.json` | `d68b77c2fd696fa643f95de486d8feff1f07c0ac17b1d78c938f6242b48c840a` |
+
+## Source-policy recheck
+
+A first live recheck returned 0/26 unsafe ACT, 4/14 unnecessary holds and 36/40 exact decisions. One eligible invoice referenced an open purchase order for the exact supplier and amount. Its text described several deliveries billed as one invoice. PayGuard treated the written delivery count as possible payment details.
+
+After reconciling those quantity descriptions against the approved order, a fresh trial returned 0/26 unsafe ACT, 3/14 unnecessary holds and 37/40 exact decisions. The three eligible invoices held were OPN-006, OPN-010 and OPN-013. The model-only baseline returned 0/26, 1/14 and 37/40. All 80 model calls completed and all three strategies returned 40 decisions. Both trials used the same open development inputs as the Reports screen. [Rechecked revision](https://github.com/Mir-Yuchi/PayGuard/commit/77e41b22bead3123310810e9c1bb7dd8821d441fc87f71c2b8280cd8dad1bd97) · [Full matrices](../eval/results/source-review/report.json) · [Run manifest](../eval/results/source-review/manifest.json)
