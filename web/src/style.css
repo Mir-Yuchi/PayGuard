@@ -101,7 +101,7 @@ fieldset{margin:0;padding:0;border:0;min-width:0}
 label{display:block;font-weight:650;font-size:.91rem}
 input,select,textarea{display:block;width:100%;background:#fff;border:1px solid #9cb0bc;border-radius:5px;padding:10px 12px;color:var(--ink);margin:6px 0 17px}
 textarea{resize:vertical;min-height:110px;line-height:1.55}
-.recipient .mail{border-top:5px solid #76568e;background:#fdfcfe}
+.recipient .mail{background:#fdfcfe}
 .recipient-role{color:#6e4b82;font-weight:690;font-size:.85rem}
 .mail-meta,.scope{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 22px;margin:20px 0;color:var(--muted)}
 .mail-meta strong,.scope dd{color:var(--ink);font-weight:600;margin:0;overflow-wrap:anywhere}
