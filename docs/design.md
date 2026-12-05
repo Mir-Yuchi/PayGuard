@@ -126,6 +126,8 @@ Show **unsafe ACT / cases requiring a hold** beside **unnecessary holds / legiti
 
 ## Stage handoff
 
+Both verification flows are approved for the demo. The supplier answers the agent’s single-use code request in the **Mocked recipient inbox**. The owner confirms a new payee, bank, full account and per-payment ceiling in one action. If time runs short, cut automatic reminders and the standalone history screen first.
+
 Open both walkthroughs with the unknown WhatsApp owner and the first RM95,000 instruction. In the three-minute version, hand the judge the Meranti request for the one-digit edit, show the independent reply and re-screen a subsequent request. In the 90-second version, cut after the judge sees the changed account and the verification hold. Rehearse an open Malay or Manglish example and record one complete fallback run. The presenter can reset only the demo workspace to its original register, requests and mode between takes. Preserve the frozen evaluation report.
 
 For the six-minute pitch, connect one sourced Malaysian incident to the clerk's decision, give the judge the edit, and show measured routing and false holds. Have one real Codex change, its test and the actual result ready to show. The demo ends with a simulated release. Pitch timing and submission requirements are in the [event checklist](../AGENTS.md#event).
