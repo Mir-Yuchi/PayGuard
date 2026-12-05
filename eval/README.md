@@ -21,4 +21,6 @@ For a team-provided open set, pass `--cases path/to/open_cases.json`, `--registe
 - `predictions.jsonl` stores each strategy's verdict, model status, case ID and repeat as it finishes. Grading fields stay out of the model inputs. The runner reads these persisted predictions before joining expected outcomes.
 - `report.json` shows distinct cases and trial counts. Unsafe ACT counts ACT on an expected ASK or BLOCK. Unnecessary holds count ASK or BLOCK on an expected ACT. With repeats, each eligible case contributes one trial per repeat to its denominator.
 
+For each strategy, `confusion_matrix` uses expected verdicts as rows and actual verdicts as columns, in ACT, ASK, BLOCK order. `no_verdict_by_expected` counts missing or null predictions separately. `exact_matches` reports the diagonal sum over all expected trials. With incomplete coverage, the CLI marks the count as observed.
+
 A missing verdict leaves the corresponding metric partial. The report gives observed errors, total eligible trials and the count with no verdict. If there are zero eligible trials, the CLI prints **N/A**. Model calls with unavailable or disabled results are counted separately because PayGuard can still block on independent evidence. Missing prediction rows include trials skipped when a run is interrupted.

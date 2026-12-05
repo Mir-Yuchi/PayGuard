@@ -164,6 +164,32 @@ def test_single_grounded_model_payment_accepts_natural_word_order(sdk, text):
     assert (result["method"], result["verdict"]) == ("model", "ACT")
 
 
+def test_invoice_with_delivery_context_and_a_sender_phone_can_clear(sdk):
+    answer(sdk)
+    text = (
+        "From: +60 10-000 0202\nSubject: Office stock delivery\n"
+        "The chairs arrived on 2 December. Please include this bill in the usual run.\n"
+        "Supplier: Meranti Office Supply\nInvoice: INV-1048\n"
+        "Bank: Maybank\nAccount: 0012 3400 7841\nAmount: RM4,800"
+    )
+    assert run_message(text)["verdict"] == "ACT"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        " Other destination: 001234005555.",
+        " Account repeated: 0012 3400 7841.",
+        " Additional charge USD 20.00.",
+        " Additional fee: 20.",
+        " Plus 20.50 in charges.",
+    ],
+)
+def test_one_currency_amount_and_one_destination_in_the_whole_message(sdk, extra):
+    answer(sdk)
+    assert run_message(FREE_TEXT + extra)["verdict"] == "ASK"
+
+
 @pytest.mark.parametrize(
     "text",
     [

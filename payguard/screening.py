@@ -13,7 +13,7 @@ from .extraction import (
     Fields,
     amount_sen,
     grounded_fields,
-    standard_model_instruction,
+    has_single_payment_evidence,
 )
 from .orders import (
     ApprovedOrder,
@@ -270,11 +270,13 @@ def screen(
                     detail="Verify the instruction count and flagged wording.",
                 )
             )
-        if method == "model" and not standard_model_instruction(text, fields):
+        if method == "model" and (
+            fields != extraction.fields or not has_single_payment_evidence(text, fields)
+        ):
             holds.append(
                 Reason(
                     code="review_context",
-                    detail="Review the full instruction before approval.",
+                    detail="The source does not establish one unambiguous payment instruction.",
                 )
             )
 

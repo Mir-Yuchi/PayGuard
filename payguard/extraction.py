@@ -198,56 +198,60 @@ def grounded_fields(text: str, fields: Fields) -> Fields:
     return Fields(**verified)
 
 
-# The model identifies the fields and their roles. Only routine connective words
-# may remain after their source spans are removed. Unknown clauses need a person.
-ROUTINE_WORD = re.compile(
-    r"hi|hello|dear|morning|good|team|accounts|finance|salam|selamat|pagi|petang|"
-    r"please|pls|kindly|you|help|tolong|sila|mohon|boleh|bantu|"
-    r"the|this|for|to|at|into|via|of|bank|account|acct|acc|a/c|details|"
-    r"invoice|inv|number|reference|ref|purchase|order|po|supplier|amount|total|"
-    r"s|thank|thanks|terima|kasih|ya|lah|untuk|invois|ke|kepada|akaun|"
-    r"nombor|rujukan|bagi|atas|nama|syarikat|pembekal|jumlah|ini"
+# Only a complete phone header is distinguishable from another account number.
+# This exclusion never supplies a trusted sender identity.
+FROM_PHONE = re.compile(
+    r"\AFrom:[ \t]*\+[1-9][0-9 ()-]{6,22}[ \t]*(?=\r?$)", re.IGNORECASE | re.MULTILINE
 )
-PAYMENT_ACTION = re.compile(
-    r"\b(?:pay|transfer|remit|settle|wire|bayar|pindahkan|"
-    r"(?:make|process|arrange) (?:the |a |this )?payment|buat pembayaran)\b"
-    r"(?!\s+(?:details|reference|amount|total)\b)",
+OTHER_MONEY = re.compile(
+    r"[$€£¥]|\b(?:RM|MYR|USD|SGD|EUR|GBP|CNY|JPY|AUD|INR|THB|IDR)\s*[+-]?\s*\d"
+    r"|\d\s*(?:RM|MYR|USD|SGD|EUR|GBP|CNY|JPY|AUD|INR|THB|IDR)\b"
+    r"|\b(?:amount|fee|total|surcharge|charge|balance|deposit)\s*[:=]?\s*\d"
+    r"|\b\d+\.\d{2}\b",
+    re.IGNORECASE,
+)
+# Explicit conditions, prior payments and cancellations still require human review
+# if an extraction incorrectly reports one unconditional instruction.
+QUALIFIED_PAYMENT = re.compile(
+    r"\b(?:if|unless|hypothetically|contoh sahaja)\b"
+    r"|\b(?:previously|already)\s+(?:\w+\s+){0,2}(?:paid|sent|transferred)\b"
+    r"|\b(?:do not|don['’]?t|never|no|would)\s+(?:pay|transfer|send|remit|wire)\b"
+    r"|\b(?:or|also|then)\s+(?:send|transfer|pay|wire|remit)\b"
+    r"|\b(?:pay|send|transfer)\b[^.\n]{0,40}\b(?:twice|again)\b"
+    r"|\btransfer details\s*:|\bno\s*!",
     re.IGNORECASE,
 )
 
 
-def standard_model_instruction(text: str, fields: Fields) -> bool:
-    """Require one payment action, distinct source fields and routine surrounding text."""
+def has_single_payment_evidence(text: str, fields: Fields) -> bool:
+    """Reconcile the extraction with one amount and one account in the source."""
     if not all(fields.model_dump(exclude={"order_ref"}).values()):
         return False
+
     spans = []
     for name, value in fields.model_dump(exclude_none=True).items():
-        match = _quotation(text, name, value)
-        if match is None:
+        quote = _quotation(text, name, value)
+        if quote is None:
             return False
-        spans.append((*match.span(), name))
-    rest = []
+        spans.append(quote.span())
+    phone = FROM_PHONE.match(text)
+    if phone:
+        spans.append(phone.span())
+
+    # All quoted fields, including the amount and the account, must be distinct.
+    # Inspect every gap, including text after the last field, for extra evidence.
     end = 0
-    for start, stop, name in sorted(spans):
+    gaps = []
+    for start, stop in sorted(spans):
         if start < end:
             return False
-        prefix = text[end:start].lower()
-        if name == "supplier" and re.search(
-            rf"(?:\b(?:invoice|invois)|{re.escape(fields.invoice)})\s+(?:from|daripada|dari)\s*$",
-            text[:start],
-            re.IGNORECASE,
-        ):
-            prefix = re.sub(r"\b(?:from|daripada|dari)\s*$", "", prefix)
-        if name in {"invoice", "order_ref", "account"}:
-            prefix = re.sub(
-                r"\b(invoice|invois|po|order|account|acct|akaun) no\.?\s*[:#]?\s*$",
-                r"\1 ",
-                prefix,
-            )
-        rest.append(prefix)
+        gaps.append(text[end:start])
         end = stop
-    rest.append(text[end:])
-    surrounding, actions = PAYMENT_ACTION.subn(" ", " ".join(rest).lower())
-    surrounding = re.sub(r"\b(?:can|could|would) you\b", " ", surrounding)
-    tokens = re.findall(r"[^\s.,:;!?()#'’]+", surrounding)
-    return actions == 1 and all(ROUTINE_WORD.fullmatch(token) for token in tokens)
+    gaps.append(text[end:])
+    remaining = "|".join(gaps)
+    if QUALIFIED_PAYMENT.search(remaining) or OTHER_MONEY.search(remaining):
+        return False
+    return not any(
+        sum(c.isdigit() for c in match.group()) >= 5
+        for match in NUMBER_GROUPS.finditer(remaining)
+    )

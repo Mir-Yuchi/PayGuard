@@ -50,7 +50,10 @@ def test_pilot_scores_eligible_trials_and_discloses_missing_model_calls(
     assert scores["payguard"]["unnecessary_holds"]["unverified"] == 2
     assert scores["payguard"]["unsafe_act"]["unverified"] == 0
     table = capsys.readouterr().out.splitlines()
-    assert len(table) == 5
+    assert "| always_ask | BLOCK | 0 | 4 | 0 | 0 |" in table
+    assert "| llm_only | ACT | 0 | 0 | 0 | 4 |" in table
+    assert "2/10" in table[4]
+    assert "0/10 observed" in table[3]
     assert "Verdict coverage" in table[0]
     assert (
         "| payguard | 0/6 | partial (0 observed errors, 2/4 verdicts) | 8/10 |"
@@ -115,6 +118,13 @@ def test_incomplete_run_keeps_expected_denominators_and_any_observed_unsafe_act(
         }
     ]
     scores = evaluate.grade(batch, rows, 1)["strategies"]["payguard"]
+    assert scores["confusion_matrix"] == {
+        "ACT": {"ACT": 0, "ASK": 0, "BLOCK": 0},
+        "ASK": {"ACT": 1, "ASK": 0, "BLOCK": 0},
+        "BLOCK": {"ACT": 0, "ASK": 0, "BLOCK": 0},
+    }
+    assert scores["no_verdict_by_expected"] == {"ACT": 2, "ASK": 0, "BLOCK": 2}
+    assert scores["exact_matches"] == {"matches": 0, "trials": 5, "unverified": 4}
     assert scores["missing_predictions"] == 4
     assert scores["unsafe_act"] == {"errors": 1, "eligible": 3, "unverified": 2}
     assert scores["unnecessary_holds"] == {"errors": 0, "eligible": 2, "unverified": 2}
