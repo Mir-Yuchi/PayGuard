@@ -78,7 +78,9 @@ def amount_sen(raw: str) -> int | None:
     return int(Decimal(number) * 100)
 
 
-def model_extract(text: str, channel: str) -> Extraction | None:
+def model_extract(
+    text: str, channel: str, *, retry_timeout: bool = True
+) -> Extraction | None:
     text = normalize_text(text)
     model = os.getenv("PAYGUARD_MODEL", "gpt-6-luna")
     category = "client_configuration"
@@ -87,7 +89,8 @@ def model_extract(text: str, channel: str) -> Extraction | None:
         with OpenAI(timeout=8, max_retries=0) as client:
             category = "request_error"
             status = "no_response"
-            for attempt in range(2):
+            attempts = 2 if retry_timeout else 1
+            for attempt in range(attempts):
                 try:
                     response = client.responses.parse(
                         model=model,
@@ -103,7 +106,7 @@ def model_extract(text: str, channel: str) -> Extraction | None:
                     )
                     break
                 except APITimeoutError:
-                    if attempt == 1:
+                    if attempt + 1 == attempts:
                         raise
         status = response.status
         if status == "completed" and response.output_parsed is not None:

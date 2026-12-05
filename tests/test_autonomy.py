@@ -15,7 +15,9 @@ def client(monkeypatch):
     monkeypatch.setenv("PAYGUARD_WORKSPACE", str(uuid4()))
     # Controls call the model boundary even for sources that also fit the template.
     monkeypatch.setattr(
-        extraction, "model_extract", lambda text, ch: extraction.extract(text, ch)[1]
+        extraction,
+        "model_extract",
+        lambda text, ch, **_: extraction.extract(text, ch)[1],
     )
     monkeypatch.setenv("PAYGUARD_DEMO", "1")
     with TestClient(create_app(), base_url="http://127.0.0.1") as api:
@@ -180,12 +182,12 @@ def test_overlapping_control_and_outage_cannot_restore(client, monkeypatch):
     running, finish = Event(), Event()
     original = extraction.model_extract
 
-    def delayed(text, channel):
+    def delayed(text, channel, **options):
         if "INV-CTRL" not in text:
             return None
         running.set()
         assert finish.wait(5)
-        return original(text, channel)
+        return original(text, channel, **options)
 
     monkeypatch.setattr(extraction, "model_extract", delayed)
     with ThreadPoolExecutor() as pool:

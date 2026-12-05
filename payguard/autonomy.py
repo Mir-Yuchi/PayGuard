@@ -143,7 +143,11 @@ def measure(simulated: bool) -> ControlRun:
     observations = []
     for case_id, account, expected in CONTROL_CASES:
         source = f"Please pay Cempaka Paper Demo RM750 for INV-CTRL-91 to Demo Bank account {account}."
-        parsed = None if simulated else extraction.model_extract(source, "email")
+        parsed = (
+            None
+            if simulated
+            else extraction.model_extract(source, "email", retry_timeout=False)
+        )
         result = screen(source, "model", parsed, CONTROL_REGISTER)
         fields = result.fields
         complete = bool(

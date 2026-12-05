@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from openai import APITimeoutError
 
-from payguard import extraction
+from payguard import autonomy, extraction
 from payguard.main import app
 
 pytestmark = pytest.mark.usefixtures("snapshot_screening")
@@ -311,6 +311,15 @@ def test_model_can_report_instructions_directed_at_the_screening_system(sdk):
     answer(sdk, concerns=["system_directed"])
     parsed = extraction.model_extract(FREE_TEXT, "email")
     assert parsed.concerns == ["system_directed"]
+
+
+def test_timed_out_control_gets_one_attempt_per_case(sdk):
+    sdk.side_effect = APITimeoutError(
+        request=httpx.Request("POST", "https://example.test")
+    )
+    run = autonomy.measure(simulated=False)
+    assert run.outcome == "incomplete"
+    assert sdk.call_count == len(autonomy.CONTROL_CASES)
 
 
 def test_timed_out_extraction_retries_once_with_same_input(sdk):
