@@ -14,7 +14,7 @@ uv sync --locked
 npm ci --prefix web
 ```
 
-Start the demo with one command. It creates a fresh workspace, seeds three requests through the API and prints the local URL. Open that URL. For a walkthrough without a model key, the [fixed-port instructions](#run-the-api-on-a-fixed-port) let you edit a supplier invoice and read the frozen results.
+Start the demo with one command. It creates a fresh workspace, seeds four requests through the API and prints the local URL. Open that URL. For a walkthrough without a model key, the [fixed-port instructions](#run-the-api-on-a-fixed-port) let you edit a supplier invoice and read the frozen results.
 
 ```sh
 npm run demo:reset --prefix web
@@ -24,6 +24,7 @@ npm run demo:reset --prefix web
 |---|---|
 | **RM95,000 · Owner impersonation** | The WhatsApp sender signs as Farid. Compare the incoming number with the saved owner contact. PayGuard blocks the first transfer to the unfamiliar account. |
 | **RM4,800 · Meranti Office Supply** | Compare the proposed account ending **7847** with **7841** on file. Open the mock supplier reply. A denial blocks the destination. A confirmation clears this discrepancy and lets the bookkeeper approve the current revision if the remaining checks pass. |
+| **RM3,200 · Meranti follow-up** | After confirming the RM4,800 invoice, open this second invoice to the same account. The checks show the supplier verification was reused once. |
 | **RM12,400 · Kinta Logistics** | Approve the routine invoice, then edit its destination before release. The approval expires. PostgreSQL records a simulated release only after the current details pass and the bookkeeper approves them. |
 
 The independent recipient channel and payment release are simulated. In **Control room**, trigger the demo outage to see ordinary payments held for review. In **Reports**, expand each strategy's verdict breakdown.

@@ -118,7 +118,7 @@ class Store:
             """
             SELECT count(DISTINCT e.review_id) AS uses
             FROM pgd_events e JOIN pgd_reviews r ON r.id = e.review_id
-            WHERE r.workspace = %s AND e.event = 'screened'
+            WHERE r.workspace = %s AND e.event IN ('screened', 'verification_reused')
               AND e.details->>'reused_verification_id' = %s
               AND NOT EXISTS (
                 SELECT 1 FROM pgd_events origin WHERE origin.review_id = r.id

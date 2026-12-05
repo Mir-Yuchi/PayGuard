@@ -310,6 +310,24 @@ def view(store, record):
         and start_challenge(store, record, result)
     ):
         store.save(record, "verification_requested")
+    if (
+        record.state in {"screened", "approved"}
+        and result.verdict == "ACT"
+        and record.challenge
+        and record.challenge.status in {"pending", "expired"}
+        and record.challenge.role == "supplier"
+        and result.supplier
+        and result.supplier.verification_source == "supplier"
+        and result.supplier.verification_id
+        and result.supplier.verification_id != str(record.challenge.id)
+    ):
+        # Another independently verified request settled this destination.
+        record.challenge = None
+        store.save(
+            record,
+            "verification_reused",
+            reused_verification_id=result.supplier.verification_id,
+        )
     actions = []
     if record.state in {"screened", "approved"}:
         actions = ["edit", "reject"]

@@ -398,3 +398,18 @@ def test_blank_extracted_payee_cannot_create_or_confirm_owner_challenge(
     another = create(api, supplier="Other Demo Company", account=CHANGED)
     assert another["challenge"] is None
     assert api.get("/requests").status_code == 200
+
+
+def test_saved_second_meranti_invoice_reuses_first_confirmed_reply_once(api):
+    first = create(api, invoice="INV-1048", account=CHANGED)
+    second = create(api, invoice="INV-1049", amount="3,200", account=CHANGED)
+    obsolete_reply = reply_body(api, second, "confirm")
+    assert first["result"]["verdict"] == second["result"]["verdict"] == "ASK"
+    ok(action(api, first, "mock-reply", **reply_body(api, first, "confirm")))
+    for _ in range(2):
+        refreshed = ok(api.get("/requests/" + second["id"]))
+        assert refreshed["result"]["verdict"] == "ACT"
+        assert refreshed["verification_reuse_count"] == 1
+        assert refreshed["challenge"] is None
+    assert action(api, second, "mock-reply", **obsolete_reply).status_code == 409
+    assert ok(api.get("/requests/" + first["id"]))["verification_reuse_count"] == 1
