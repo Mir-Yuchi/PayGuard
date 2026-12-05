@@ -4,7 +4,7 @@ import type { Action, Review, Source } from "./api";
 import { Icon } from "./Icons";
 import { awaitsVerification, canCompare, comparison, destination, explanation, reusedSupplierReply, status, tone } from "./payment";
 import type { Finding, Tone } from "./payment";
-import { AccountFacts } from "./PaymentFacts";
+import { AccountDigits, AccountFacts } from "./PaymentFacts";
 import { SourceThread } from "./SourceThread";
 
 const mark = { blocked: "cross", checking: "hold", ready: "check", neutral: "hold" } as const;
@@ -46,13 +46,14 @@ function Checks({ rows, state }: { rows: Finding[]; state: Tone }) {
   </section>;
 }
 
-function Provenance({ review }: { review: Review }) {
+function Provenance({ review, previousAccount }: { review: Review; previousAccount?: string }) {
   const supplier = review.result.supplier;
   if (!supplier?.verified_at) return null;
   return <div className="provenance">
     {reusedSupplierReply(review) ? <p className="provenance-line"><strong>Verified by supplier reply · reused</strong></p>
       : <p className="provenance-line"><strong>Account verified by {supplier.verification_source || "saved contact"}</strong> on {time(supplier.verified_at)}.</p>}
-    {(review.verification_reuse_count ?? 0) > 0 && <p className="provenance-line">Checks saved: <strong>{review.verification_reuse_count}</strong>.</p>}
+    {previousAccount && <p className="verified-account money"><AccountDigits account={supplier.account} compare={previousAccount} verified/></p>}
+    {(review.verification_reuse_count ?? 0) > 0 && <p className="provenance-line">Checks saved: <strong className="saved-count"><span key={review.verification_reuse_count} className="swap-in">{review.verification_reuse_count}</span></strong>.</p>}
     {supplier.trust_ceiling_sen != null && <p>Verified up to {money(supplier.trust_ceiling_sen / 100)} across 24 hours.</p>}
   </div>;
 }
@@ -65,9 +66,9 @@ export function CheckingView({ source, previous }: { source: Source; previous?: 
   </section>;
 }
 
-export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh, onRetry, onCopy, onReplay, onBack, backLabel }: {
+export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh, onRetry, onCopy, onReplay, onBack, backLabel, previousAccount }: {
   review: Review; busy: boolean; onEdit: () => void; onAction: (a: Action) => void;
-  onInbox: () => void; onRefresh: () => void; onRetry: () => void; onCopy: () => void; onReplay: () => void; onBack: () => void; backLabel: string;
+  onInbox: () => void; onRefresh: () => void; onRetry: () => void; onCopy: () => void; onReplay: () => void; onBack: () => void; backLabel: string; previousAccount?: string;
 }) {
   const { source, result, challenge, available_actions: actions } = review;
   const [escalation, setEscalation] = useState(false);
@@ -102,11 +103,11 @@ export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh,
             <div className="verdict-head"><Shield state={state} supervised={supervised}/><h2 id="verdict-title" className="verdict-title">{status(review)}</h2></div>
             <p className="verdict-reason">{explanation(review)}</p>
             {changed && <div className="account-comparison"><h3>{denied ? "Denied destination" : "Verify account change"}</h3><AccountFacts review={review}/></div>}
-            {pending && <p className="verdict-status"><span className="wait-spin" aria-hidden="true"/><span>Waiting for the {challenge.role} at <b>{challenge.contact}</b>. Reply due {time(challenge.expires_at)}.</span></p>}
+            {pending && <p className="verdict-status"><span className="wait-dot" aria-hidden="true"/><span>Waiting for the {challenge.role} at <b>{challenge.contact}</b>. Reply due {time(challenge.expires_at)}.</span></p>}
             {review.receipt_id ? <section className="provenance receipt" aria-label="Receipt">
               <p>{[amount(review), destination(result.fields?.bank, result.fields?.account, true), review.released_at && time(review.released_at)].filter(Boolean).join(" · ")}</p>
               <p>Receipt <span title={review.receipt_id}>{review.receipt_id.slice(0, 4)}…{review.receipt_id.slice(-4)}</span></p>
-            </section> : result.supplier?.verified_at && <Provenance review={review}/>}
+            </section> : result.supplier?.verified_at && <Provenance review={review} previousAccount={previousAccount}/>}
             {state === "blocked" && !closed && <p className="verdict-order">Do not pay.</p>}
             <div className="verdict-actions">
               {rejecting ? <>

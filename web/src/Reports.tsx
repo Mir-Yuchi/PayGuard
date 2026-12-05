@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { api, ApiError, time } from "./api";
 import type { Evaluation, Metric, Strategy, Verdict } from "./api";
 
@@ -21,7 +21,7 @@ function Measure({ metric, label }: { metric: Metric; label: string }) {
       <span className="measure-value">{eligible ? errors : "N/A"}</span><span className="measure-of">/{eligible}</span>
     </p>
     <span className="scale" aria-hidden="true">
-      {eligible <= 60 ? Array.from({ length: eligible }, (_, i) => <i key={i} className={i < errors ? "is-on" : undefined}/>)
+      {eligible <= 60 ? Array.from({ length: eligible }, (_, i) => <i key={i} className={i < errors ? "scale-dot is-on" : "scale-dot"} style={{ "--i": i } as CSSProperties}/>)
         : <meter value={errors} min={0} max={eligible}/>}
     </span>
     <p className="measure-mobile">{label}<span>Lower is better</span></p>

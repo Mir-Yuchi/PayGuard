@@ -2,7 +2,7 @@ import { channels } from "./api";
 import type { Autonomy, Review } from "./api";
 import { BrandMark, Icon } from "./Icons";
 import { Money } from "./ReviewView";
-import { payee, queueNote, status, tone } from "./payment";
+import { awaitsVerification, payee, queueNote, status, tone } from "./payment";
 
 export type Tab = "Inbox" | "Approved" | "Suppliers" | "Reports" | "Control room";
 const tabs = ["Inbox", "Approved", "Suppliers", "Reports", "Control room"] as const;
@@ -24,7 +24,7 @@ export function Navigation({ selected, count, mode, disabled, onTab }: {
     <div className="rail-nav">{links(false)}</div>
     <div className="rail-foot"><div className="company"><span className="company-avatar"><Icon name="person"/></span>
       <span className="company-name">Bookkeeper workspace</span></div>
-      <p className="autopilot"><span className={"autopilot-dot" + (mode?.mode === "normal" ? "" : " inactive")}/>
+      <p className="autopilot" data-mode={mode?.mode}><span className="autopilot-dot"/>
         {mode?.mode === "normal" ? "Autopilot on" : mode?.mode === "supervised" ? "Autopilot paused" : "Mode unavailable"}</p>
     </div>
   </nav><nav className="tabbar" aria-label="Main">{links(true)}</nav></>;
@@ -44,11 +44,12 @@ export function RequestList({ reviews, current, tab, busy, queueError, onNew, on
       const claim = r.result.sender.claimed_staff;
       const active = r.id === current;
       const note = queueNote(r);
+      const waiting = awaitsVerification(r);
       return <li key={r.id}><button className={"request" + (active ? " is-selected" : "")} disabled={busy}
         aria-current={active ? "true" : undefined} onClick={() => onSelect(r)}>
         <span className="request-source" aria-label={channels[r.source.channel]}><Icon name={r.source.channel === "whatsapp" ? "chat" : r.source.channel === "sms" ? "sms" : "mail"}/></span>
         <span className="request-main"><span className="request-who">{claim && r.result.sender.status === "unknown" ? "Unknown sender" : payee(r)}</span>
-          <Money compact review={r}/><span className="request-status"><span className={"dot state-" + tone(r)} aria-hidden="true"><span className="dot-ring"/></span>
+          <Money compact review={r}/><span className="request-status"><span className={waiting ? "dot wait-dot" : "dot state-" + tone(r)} aria-hidden="true">{!waiting && <span className="dot-ring"/>}</span>
           <span><b>{status(r)}</b>{note && " · " + note}</span></span>
         </span></button></li>;
     })}</ul>

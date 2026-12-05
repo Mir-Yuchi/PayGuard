@@ -35,6 +35,7 @@ function App() {
   const [examples, setExamples] = useState<Record<string, Example>>({});
   const [sequence, setSequence] = useState(0);
   const [play, setPlay] = useState(false);
+  const [confirmedAccount, setConfirmedAccount] = useState<{ id: string; revision: number; previous: string } | null>(null);
   const expiredCheck = useRef("");
   const detailPanel = useRef<HTMLElement>(null);
 
@@ -161,7 +162,16 @@ function App() {
   function reply(answer: "confirm" | "deny") {
     if (!current?.challenge || !inbox) return;
     const payload = { revision: current.revision, challenge_id: current.challenge.id, code: inbox.code, answer };
-    void run(async () => { show(await api<Review>(pathFor(current) + "/mock-reply", payload), true); await refreshList(); });
+    void run(async () => {
+      const next = await api<Review>(pathFor(current) + "/mock-reply", payload);
+      const previous = current.result.supplier?.account;
+      if (current.challenge?.role === "supplier" && next.challenge?.status === "confirmed" &&
+          previous && previous !== next.result.supplier?.account) {
+        setConfirmedAccount({ id: next.id, revision: next.revision, previous });
+      }
+      show(next, true);
+      await refreshList();
+    });
   }
   function selectTab(next: Tab) {
     if (next === "Approved" || next === "Inbox") {
@@ -207,6 +217,7 @@ function App() {
       {comparing && current && <CompareForm review={current} busy={busy} onSave={compare} onCancel={() => setComparing(false)}/>}
       {detail && <ReviewView key={current.id + current.revision + current.state} review={current} busy={busy} onEdit={() => edit(current.source, true)}
         onAction={action} onInbox={openInbox} onRefresh={() => openReview(current)} onRetry={() => submit(current.source, true)}
+        previousAccount={confirmedAccount?.id === current.id && confirmedAccount.revision === current.revision ? confirmedAccount.previous : undefined}
         onCopy={() => edit(current.source)} onReplay={replay} backLabel={tab === "Approved" ? "Approved" : "Inbox"} onBack={() => selectTab(tab)}/>}
       {overview && tab === "Reports" && <Reports onBack={() => selectTab("Control room")}/>}
       {overview && tab === "Control room" && <ControlRoom mode={mode} history={modeHistory} busy={busy} running={runningControl} onRun={control} onRefresh={() => void refreshList()}

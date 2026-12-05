@@ -1,6 +1,6 @@
 import type { Review } from "./api";
 
-export function AccountDigits({ account, compare }: { account?: string | null; compare?: string | null }) {
+export function AccountDigits({ account, compare, verified = false }: { account?: string | null; compare?: string | null; verified?: boolean }) {
   if (!account) return <>Unavailable</>;
   const other = compare?.replace(/\D/g, "");
   let digitIndex = (other?.length ?? 0) - account.replace(/\D/g, "").length;
@@ -8,7 +8,7 @@ export function AccountDigits({ account, compare }: { account?: string | null; c
     if (!/\d/.test(character)) return character;
     const previous = other?.[digitIndex++];
     return previous != null && previous !== character
-      ? <span key={index} className="digit is-changed">{character}</span>
+      ? <span key={index} className="digit is-changed" data-verified={verified || undefined}>{character}{verified && <span className="digit-before" aria-hidden="true">{character}</span>}</span>
       : character;
   })}</>;
 }
