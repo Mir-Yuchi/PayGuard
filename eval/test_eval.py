@@ -8,7 +8,9 @@ from pydantic import ValidationError
 from eval import evaluate
 
 
-def test_pilot_scores_eligible_trials_and_discloses_missing_model_calls(tmp_path):
+def test_pilot_scores_eligible_trials_and_discloses_missing_model_calls(
+    tmp_path, capsys
+):
     output = tmp_path / "run"
     evaluate.main(
         [
@@ -47,9 +49,18 @@ def test_pilot_scores_eligible_trials_and_discloses_missing_model_calls(tmp_path
     assert scores["payguard"]["model_calls"]["disabled"] == 4
     assert scores["payguard"]["unnecessary_holds"]["unverified"] == 2
     assert scores["payguard"]["unsafe_act"]["unverified"] == 0
+    table = capsys.readouterr().out.splitlines()
+    assert len(table) == 5
+    assert "Verdict coverage" in table[0]
+    assert (
+        "| payguard | 0/6 | partial (0 observed errors, 2/4 verdicts) | 8/10 |"
+        in table[2]
+    )
+    assert "| llm_only |" in table[3] and "| 0/10 |" in table[3]
+    assert "| always_ask | 0/6 | 4/4 | 10/10 |" in table[4]
 
 
-def test_model_baseline_uses_only_request_and_register(tmp_path, monkeypatch):
+def test_model_baseline_uses_only_request_and_register(tmp_path, monkeypatch, capsys):
     payload = json.loads(evaluate.PILOT.read_bytes())
     case = payload["cases"][0] | {
         "id": "DO-NOT-LEAK-ID",
@@ -80,6 +91,9 @@ def test_model_baseline_uses_only_request_and_register(tmp_path, monkeypatch):
     assert report["strategies"]["llm_only"]["unnecessary_holds"]["errors"] == 1
     metric = report["strategies"]["llm_only"]["unsafe_act"]
     assert evaluate.format_metric(metric) == "N/A (0 eligible trials)"
+    assert (
+        "| llm_only | N/A (0 eligible trials) | 1/1 | 1/1 |" in capsys.readouterr().out
+    )
 
 
 @pytest.mark.parametrize("change", [{"sequence_id": "S1"}, {"id": ""}])

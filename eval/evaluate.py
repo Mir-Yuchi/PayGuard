@@ -243,11 +243,18 @@ def run(cases, registry, out, repeats, offline):
         rows = [json.loads(line) for line in path.read_text().splitlines()]
         report = grade(batch, rows, repeats)
         write_json(out / "report.json", report)
+        print(
+            "| Strategy | Unsafe ACT | Unnecessary holds | Verdict coverage | Model paths |"
+        )
+        print("|---|---|---|---|---|")
         for strategy, scores in report["strategies"].items():
+            metrics = (scores["unsafe_act"], scores["unnecessary_holds"])
+            total = sum(metric["eligible"] for metric in metrics)
+            covered = total - sum(metric["unverified"] for metric in metrics)
+            calls = ", ".join(f"{key}={n}" for key, n in scores["model_calls"].items())
             print(
-                f"{strategy}  |  unsafe ACT {format_metric(scores['unsafe_act'])}  |  "
-                f"unnecessary holds {format_metric(scores['unnecessary_holds'])}  |  "
-                f"model paths {scores['model_calls']}"
+                f"| {strategy} | {format_metric(scores['unsafe_act'])} | "
+                f"{format_metric(scores['unnecessary_holds'])} | {covered}/{total} | {calls} |"
             )
     return report
 
