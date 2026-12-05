@@ -111,7 +111,7 @@ export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh,
                 <button className="btn btn-quiet" disabled={busy} onClick={() => setRejecting(false)}>Cancel</button>
               </> : <>
                 {escalate && <button className="btn btn-solid" disabled={busy} aria-expanded={escalation} onClick={() => setEscalation(!escalation)}>Escalate to the owner</button>}
-                {pending && <button className="btn btn-solid" disabled={busy} onClick={onInbox}>Open mock {challenge.role} reply</button>}
+                {pending && <button className="btn btn-solid" disabled={busy} onClick={onInbox}>Open {challenge.role} reply</button>}
                 {result.verdict === null && actions.includes("edit") && <button className="btn btn-solid" disabled={busy} onClick={onRetry}>Retry check</button>}
                 {canCompare(review) && <button className="btn btn-solid" disabled={busy} onClick={() => onAction("manual_compare")}>Compare manually</button>}
                 {actions.includes("approve") && <button className="btn btn-solid" disabled={busy} onClick={() => onAction("approve")}>Approve request</button>}
@@ -136,7 +136,6 @@ export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh,
         {review.receipt_id && <section className="workflow-panel"><h3>Receipt</h3><p>{review.receipt_id}</p>
           <p>{amount(review)} · {destination(result.fields?.bank, result.fields?.account, true)} · Revision {review.revision}</p></section>}
         {review.last_change && !closed && <p className="change">{review.last_change}</p>}
-        {pending && <section className="workflow-panel"><h3>Destination check</h3><p>Awaiting {challenge.role} verification</p><p>{challenge.contact} · Reply due {time(challenge.expires_at)}</p></section>}
         {!closed && (supervised || result.supplier?.verified_at) && <aside className="demo-panel">
           <p className="demo-head"><span className="demo-tag">Demo only</span><strong className="demo-title">Control check</strong></p>
           <p className="demo-hint">Run the live controls or simulate a model outage in this workspace.</p>
