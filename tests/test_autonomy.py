@@ -20,7 +20,9 @@ def client(monkeypatch):
         lambda text, ch, **_: extraction.extract(text, ch)[1],
     )
     monkeypatch.setenv("PAYGUARD_DEMO", "1")
-    with TestClient(create_app(), base_url="http://127.0.0.1") as api:
+    with TestClient(
+        create_app(), base_url="http://127.0.0.1", client=("127.0.0.1", 51000)
+    ) as api:
         yield api
 
 

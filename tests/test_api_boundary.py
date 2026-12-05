@@ -42,3 +42,35 @@ def test_demo_mode_allows_only_loopback_hostnames(monkeypatch):
             client.get("/openapi.json", headers={"Host": "other.example"}).status_code
             == 400
         )
+
+
+def test_demo_actions_reject_nonlocal_peers_before_reading_workspace(monkeypatch):
+    monkeypatch.setenv("PAYGUARD_DEMO", "1")
+    monkeypatch.setattr(
+        "payguard.workflow.transaction", lambda: pytest.fail("workspace accessed")
+    )
+    monkeypatch.setattr(
+        "payguard.autonomy.transaction", lambda: pytest.fail("workspace accessed")
+    )
+    with TestClient(
+        create_app(), base_url="http://localhost", client=("192.0.2.4", 51000)
+    ) as client:
+        assert client.get(f"/demo/inbox/{uuid4()}").status_code == 403
+        assert (
+            client.post(
+                f"/requests/{uuid4()}/mock-reply",
+                json={
+                    "revision": 1,
+                    "challenge_id": str(uuid4()),
+                    "code": "000000",
+                    "answer": "deny",
+                },
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                "/autonomy/control-run", json={"simulate_outage": True}
+            ).status_code
+            == 403
+        )

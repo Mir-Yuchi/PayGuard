@@ -67,6 +67,8 @@ Codex traced a stale verification reply that could clear a newer supplier denial
 
 ## Run the API on a fixed port
 
+This is a local demonstration without user authentication. Bind both servers to loopback. The API playground at `/docs` and the schema at `/openapi.json` are available locally. A presenter can act as the simulated recipient on this machine. Live deployment would require recipient authentication and private code delivery.
+
 The demo launcher chooses its own ports. For the API playground and the commands below, run:
 
 ```sh

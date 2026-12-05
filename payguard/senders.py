@@ -64,7 +64,7 @@ CLAIM = re.compile(
     re.IGNORECASE,
 )
 TRANSFER = re.compile(
-    r"(?:^\s*|[.!?;:,\n–—]\s*|\b(?:please|kindly|tolong|can you|could you|need you to|"
+    r"(?:^[ \t]*|[.!?;:,\n–—][ \t]*|\b(?:please|kindly|tolong|can you|could you|need you to|"
     r"want you to|I need to|you should|you must)\s+)"
     r"(?:urgently\s+)?"
     r"(?:(?:transfer|wire|remit|pay|bank\s+in|bayar(?:an)?|pindahkan|(?:make|arrange)\s+(?:a|the)\s+(?:payment|transfer))\b"
@@ -103,8 +103,8 @@ def claims_name(text: str, person: Staff) -> bool:
         re.search(
             rf"\b(?:this is|i am|i['’]m|it['’]s|ini)\s+{name}\b(?!['’]s\b)"
             rf"|\b{name}\s+here\b"
-            rf"|(?:^|[-–—\n])\s*{name},\s*(?:the\s+)?{role}(?=[.!\n]|$)"
-            rf"|(?:^|[-–—\n])\s*{name}[.!]?\s*(?:$|\n)",
+            rf"|(?:^|[-–—\n])[ \t]*{name},\s*(?:the\s+)?{role}(?=[.!\n]|$)"
+            rf"|(?:^|[-–—\n])[ \t]*{name}[.!]?[ \t]*(?:$|\n)",
             text,
             re.IGNORECASE,
         )

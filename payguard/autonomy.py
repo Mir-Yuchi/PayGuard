@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import extraction
 from .database import database_dsn, transaction
+from .demo_access import require_local_peer
 from .screening import Reason, Register, Result, Verdict, screen
 
 logger = logging.getLogger(__name__)
@@ -348,8 +349,10 @@ def autonomy_history():
 @router.post("/autonomy/control-run", response_model=Status)
 def run_controls(request: Request, command: RunCommand | None = None):
     simulated = bool(command and command.simulate_outage)
-    if simulated and not request.app.state.demo:
-        raise HTTPException(403, "Outage simulation requires demo mode")
+    if simulated:
+        if not request.app.state.demo:
+            raise HTTPException(403, "Outage simulation requires demo mode")
+        require_local_peer(request)
     # Serialize controls separately so model calls never block clerk actions.
     with transaction() as store:
         starting_outages = store.autonomy.get("outages", 0)

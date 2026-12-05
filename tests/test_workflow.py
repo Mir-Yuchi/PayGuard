@@ -37,7 +37,9 @@ def api(request, monkeypatch, tmp_path):
     path.write_text(json.dumps(register))
     monkeypatch.setenv("PAYGUARD_REGISTER", str(path))
     monkeypatch.setenv("PAYGUARD_DEMO", "1")
-    with TestClient(create_app(), base_url="http://127.0.0.1") as client:
+    with TestClient(
+        create_app(), base_url="http://127.0.0.1", client=("127.0.0.1", 51000)
+    ) as client:
         yield client
 
 

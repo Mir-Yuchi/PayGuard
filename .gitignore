@@ -1,4 +1,5 @@
 .env
+.env.local
 /docs/PROGRESS.md
 .venv/
 __pycache__/

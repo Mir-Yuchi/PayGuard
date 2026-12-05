@@ -14,7 +14,9 @@ def api(monkeypatch):
     monkeypatch.setenv("PAYGUARD_WORKSPACE", str(uuid4()))
     monkeypatch.setenv("PAYGUARD_DATABASE_URL", "dbname=payguard_test")
     monkeypatch.setenv("PAYGUARD_DEMO", "1")
-    with TestClient(create_app(), base_url="http://127.0.0.1") as client:
+    with TestClient(
+        create_app(), base_url="http://127.0.0.1", client=("127.0.0.1", 51000)
+    ) as client:
         yield client
 
 
