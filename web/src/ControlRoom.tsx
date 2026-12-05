@@ -16,7 +16,10 @@ export function ControlRoom({ mode, busy, running, history, onRun, onRefresh, on
   const restored = mode?.mode === "normal" && history?.[0]?.mode === "normal";
   const test = run?.cases.find(c => c.expected !== "ACT" && c.actual === "ACT") || run?.cases.find(c => c.expected === "ASK") || run?.cases[0];
   const title = running ? "Control check in progress" : !mode ? "Mode unavailable" : held ? "Supervision required" : restored ? "Normal routing restored" : "Normal routing";
-  const reason = mode?.reason === "unsafe_act" ? "A control case requiring a hold received ACT." : mode?.reason === "outage" ? "A model or control check was unavailable." : "The control verdict differed from the expected result.";
+  const reason = mode?.reason === "unsafe_act" ? "A control case requiring a hold received ACT."
+    : mode?.reason === "outage" ? "A model or control check was unavailable."
+    : mode?.reason === "control_run_error" ? "The control check could not finish."
+    : "The control verdict differed from the expected result.";
   return <section className="control-room" aria-busy={running}>
     <header className="reports-head"><p className="case-line"><span>Control room · Mock workspace</span>{mode && <span className="mode-label">{held ? "Supervised" : "Normal"}</span>}</p><h1>{title}</h1>
       <p className="reports-sub">{running ? "Checking the control cases." : held ? reason : mode ? "Eligible payments can reach ACT. A bookkeeper approves each release." : "Refresh to read the current mode."}</p></header>
