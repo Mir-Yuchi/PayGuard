@@ -24,7 +24,7 @@ function Measure({ metric, label }: { metric: Metric; label: string }) {
       {eligible <= 60 ? Array.from({ length: eligible }, (_, i) => <i key={i} className={i < errors ? "is-on" : undefined}/>)
         : <meter value={errors} min={0} max={eligible}/>}
     </span>
-    <p className="measure-mobile">{label}</p>
+    <p className="measure-mobile">{label}<span>Lower is better</span></p>
   </div>;
 }
 
@@ -51,17 +51,15 @@ export function Reports({ onBack }: { onBack: () => void }) {
   }, [attempt]);
   return <section className="reports enter" aria-labelledby="reports-title">
     <header className="reports-head"><h1 id="reports-title">Reports</h1>
-      <p className="reports-sub">Development cases{report && " · " + report.cases + " cases · " + report.repeats + (report.repeats === 1 ? " trial" : " trials") + " per case and strategy"}</p>
+      <p className="reports-sub">{report
+        ? `${report.cases} development cases: ${report.expected.ASK + report.expected.BLOCK} need a hold, ${report.expected.ACT} can clear`
+        : "Development cases"}</p>
       {sampleMode && <p className="report-sample">Sample data</p>}
     </header>
-    {report ? <><dl className="facts report-facts">
-      <div className="fact"><dt>Development cases</dt><dd>{report.cases}</dd></div>
-      <div className="fact"><dt>Hold required</dt><dd>{report.expected.ASK + report.expected.BLOCK}</dd></div>
-      <div className="fact"><dt>Eligible for ACT</dt><dd>{report.expected.ACT}</dd></div>
-    </dl><p className="report-guidance">Lower is better</p><div className="compare">
+    {report ? <><div className="compare">
       <div className="compare-row compare-legend" aria-hidden="true"><span/>
-        <p className="measure-head"><strong>Unsafe approvals</strong><span>Requests requiring a hold that were cleared.</span></p>
-        <p className="measure-head"><strong>Unnecessary holds</strong><span>Eligible payments held for review.</span></p>
+        <p className="measure-head"><strong>Unsafe approvals</strong><span>Lower is better</span></p>
+        <p className="measure-head"><strong>Unnecessary holds</strong><span>Lower is better</span></p>
       </div>
       {report.strategies.map(item => <section className={"compare-row" + (item.id === "payguard" ? " is-ours" : "")} key={item.id} aria-label={item.name}>
         <div className="strategy"><p className="strategy-name">{item.id === "payguard" && <span className="strategy-mark"/>}{item.name}</p>
@@ -70,7 +68,10 @@ export function Reports({ onBack }: { onBack: () => void }) {
         <Measure metric={item.unsafe_act} label="Unsafe approvals"/><Measure metric={item.unnecessary_holds} label="Unnecessary holds"/>
         <Matrix item={item}/>
       </section>)}
-    </div><footer className="report-meta">{report.dataset} · {time(report.run_at)} · {report.model} · Revision {report.revision}</footer></>
+    </div><details className="details report-meta"><summary>Run details</summary>
+      <p>{report.dataset} · {time(report.run_at)} · {report.model} · Revision {report.revision}</p>
+      <p>{report.repeats} {report.repeats === 1 ? "trial" : "trials"} per case and strategy</p>
+    </details></>
       : <div className="report-status"><p role="status">{error || "Loading results…"}</p>
         {error && <button className="text-action" onClick={() => setAttempt(n => n + 1)}>Retry report</button>}</div>}
     <button className="secondary back-controls" onClick={onBack}>Back to controls</button>

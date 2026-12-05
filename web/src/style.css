@@ -497,18 +497,16 @@ body[data-page="reports"] .reports { display: block; }
 .reports-head h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
 .reports-sub { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 15px; color: var(--ink-2); }
 .report-sample { margin-top: 6px; color: var(--ink-2); }
-.report-guidance { margin: 0 4px 12px; color: var(--ink-2); font-size: 13px; }
 
 .compare { display: grid; gap: 4px; max-width: 1080px; }
 .compare-row {
   display: grid; grid-template-columns: 230px minmax(0, 1fr) minmax(0, 1fr);
-  column-gap: 36px; align-items: center;
+  column-gap: 36px; align-items: center; position: relative;
   padding: 26px 24px;
   border-radius: var(--r-row);
 }
-.compare-row + .compare-row:not(.is-ours) { box-shadow: inset 0 1px 0 var(--hairline); }
+.compare-row + .compare-row:not(.is-ours)::before { content: ""; position: absolute; top: 0; left: 24px; right: 24px; height: 1px; background: var(--hairline); }
 .compare-row.is-ours { background: var(--night-lift); box-shadow: var(--lift-row); }
-.compare-row.is-ours + .compare-row { box-shadow: none; }
 .compare-legend { padding-top: 0; padding-bottom: 10px; align-items: end; }
 .measure-head strong { display: block; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
 .measure-head span { display: block; margin-top: 2px; font-size: 13px; color: var(--ink-3); }
@@ -905,12 +903,10 @@ textarea { min-height: 150px; resize: vertical; line-height: 1.6; }
 .control-room .reports-head h1 { font-size: 32px; }
 .control-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .control-grid h2 { font-size: 18px; }
-.report-facts .fact dd { font-size: clamp(20px, 2vw, 32px); }
 .history li { display: grid; gap: 3px; margin: 12px 0; padding-top: 10px; border-top: 1px solid var(--hairline); }
 .history time, .history span { color: var(--ink-3); font-size: 13px; }
 .recovery { margin-top: 16px; }.recovery button { margin-top: 12px; }
 .report-route { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-top: 20px; }
-.report-facts { max-width: 1080px; margin: 0 0 26px; }
 .back-controls { margin-top: 22px; }
 .manual-review { width: 100%; }
 .manual-review .workflow-panel h3 { margin-top: 18px; }
@@ -939,3 +935,9 @@ textarea { min-height: 150px; resize: vertical; line-height: 1.6; }
 
 .verdict .receipt { color: var(--ink-2); background: var(--night-raised); padding: 10px 12px; border-radius: 10px; font-size: 13px; }
 .verdict .receipt p + p { margin-top: 4px; }
+
+@media (max-width: 760px) {
+  .measure-mobile span { display: block; font-weight: 400; color: var(--ink-3); }
+  .reports .scale { flex-wrap: nowrap; gap: 2px; }
+  .reports .scale i { width: 4px; height: 4px; flex: 0 1 4px; }
+}
