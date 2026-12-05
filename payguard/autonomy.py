@@ -106,7 +106,13 @@ def digest(data: bytes) -> str:
 RULES_HASH = digest(
     b"\0".join(
         Path(__file__).with_name(name).read_bytes()
-        for name in ("extraction.py", "screening.py", "senders.py", "orders.py")
+        for name in (
+            "extraction.py",
+            "screening.py",
+            "senders.py",
+            "orders.py",
+            "split.py",
+        )
     )
 )
 

@@ -241,9 +241,11 @@ QUALIFIED_PAYMENT = re.compile(
 )
 
 
-def payment_evidence_issue(text: str, fields: Fields) -> str | None:
+def payment_evidence_issue(
+    text: str, fields: Fields, *, require_complete: bool = True
+) -> str | None:
     """Reconcile the extraction with one amount and one account in the source."""
-    if not all(fields.model_dump(exclude={"order_ref"}).values()):
+    if require_complete and not all(fields.model_dump(exclude={"order_ref"}).values()):
         return "The message is missing one or more required payment fields."
 
     spans = []

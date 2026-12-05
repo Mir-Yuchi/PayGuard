@@ -98,16 +98,20 @@ def claims_name(text: str, person: Staff) -> bool:
 
 
 def new_destination(text: str, fields: Fields | None, register: "Register") -> bool:
+    candidates = register.suppliers
     if fields and fields.supplier:
         supplier = register.resolve_supplier(fields.supplier)
         if supplier is None:
             return True
-        if fields.bank and fields.account:
-            return register.bank_name(fields.bank) != register.bank_name(
-                supplier.bank
-            ) or normalized_account(fields.account) != normalized_account(
-                supplier.account
-            )
+        candidates = [supplier]
+    if fields and fields.bank and fields.account:
+        bank = register.bank_name(fields.bank)
+        account = normalized_account(fields.account)
+        return not any(
+            register.bank_name(candidate.bank) == bank
+            and normalized_account(candidate.account) == account
+            for candidate in candidates
+        )
     if NEW_PAYEE.search(text):
         return True
     # During an extraction outage, use a complete, explicitly labelled destination.

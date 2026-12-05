@@ -12,8 +12,17 @@ from .database import Store, transaction
 from .extraction import Extraction, extract
 from .orders import Payment, approved_order_matches, normalized_account
 from .request import Request
-from .screening import DeniedDestination, Method, Reason, Result, Supplier, screen
+from .screening import (
+    DeniedDestination,
+    Method,
+    Reason,
+    Result,
+    Supplier,
+    apply_split,
+    screen,
+)
 from .senders import normalized_contact
+from .split import risk_groups
 
 router = APIRouter()
 
@@ -119,6 +128,7 @@ def current_result(store, record):
         record.extraction,
         store.register,
         record.source.sender,
+        include_message_split=False,
     )
     challenge = record.challenge
     if challenge and challenge.status == "denied":
@@ -151,6 +161,7 @@ def current_result(store, record):
                     detail="The supplier independently confirmed this destination.",
                 )
             ]
+    apply_split(store, record.source, record.extraction, result, record.id)
     return apply_mode(result, store)
 
 
@@ -196,6 +207,11 @@ def verification_target(store, record, result, correction=False):
             "unverified_account_change",
             "owner_limit",
         }
+    ):
+        return None
+    # A correction or an older callback cannot make a blocked group trusted.
+    if "split_payment" in codes or store.split_window.blocked(
+        risk_groups(store.register, f)
     ):
         return None
     if supplier and supplier.verification_source != "owner":
@@ -273,6 +289,12 @@ def view(store, record):
     ):
         record.challenge.status = "expired"
         store.save(record, "verification_expired")
+    if (
+        record.state == "screened"
+        and record.challenge is None
+        and start_challenge(store, record, result)
+    ):
+        store.save(record, "verification_requested")
     actions = []
     if record.state in {"screened", "approved"}:
         actions = ["edit", "reject"]
@@ -300,6 +322,7 @@ def view(store, record):
         ),
         challenge=Challenge(**record.challenge.model_dump())
         if record.challenge
+        and not any(r.code == "split_payment" for r in result.reasons)
         else None,
     )
 
@@ -513,6 +536,9 @@ def mock_inbox(challenge_id: UUID):
             or record.state != "screened"
         ):
             raise HTTPException(409, "The verification request has closed")
+        result = current_result(store, record)
+        if not verification_target(store, record, result, correction=c.correction):
+            raise HTTPException(409, "The verification is no longer available")
         return {
             "mocked": True,
             "challenge_id": c.id,

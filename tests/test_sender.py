@@ -201,3 +201,25 @@ def test_named_reference_to_owner_does_not_claim_to_be_owner(register, name):
     register.staff[0].name = name
     text = f"It's {name}'s invoice. Please pay the new payee at account 0000 1111 2222."
     assert assess_sender(text, None, register, None, None).risk is None
+
+
+@pytest.mark.parametrize(
+    ("bank", "account", "risk"),
+    [
+        ("Demo Bank", "0000 1111 2222", "possible_impersonation"),
+        ("Demo Bank Berhad", "000011110000", None),
+        ("Other Demo Bank", "0000 1111 0000", "possible_impersonation"),
+    ],
+)
+def test_unnamed_payee_with_a_grounded_bank_and_full_account(
+    register, bank, account, risk
+):
+    register.bank_aliases = {"Demo Bank Berhad": "Demo Bank"}
+    text = f"Ini bos. Tolong bank in RM95,000 ke akaun {bank} {account} hari ini."
+    fields = Fields(
+        supplier=None, bank=bank, account=account, amount="RM95,000", invoice=None
+    )
+    parsed = Extraction(
+        fields=fields, instruction_count=1, concerns=["claimed_authority", "urgency"]
+    )
+    assert assess_sender(text, None, register, fields, parsed).risk == risk

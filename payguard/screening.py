@@ -20,11 +20,11 @@ from .orders import (
     ApprovedOrder,
     Payment,
     approved_order_matches,
-    normalized_account,
     normalized_name,
     paid_invoice_finding,
 )
 from .senders import SenderAssessment, Staff, assess_sender
+from .split import destination_key, message_split_detail, source_members, split_detail
 
 logger = logging.getLogger(__name__)
 NO_CHECK = re.compile(
@@ -35,7 +35,8 @@ NO_CHECK = re.compile(
     re.IGNORECASE,
 )
 PAYMENT_WORD = re.compile(
-    r"\b(?:pay|payment|transfer|wire|send funds|bayar|pindah(?:kan)?)\b", re.IGNORECASE
+    r"\b(?:pay|payment|transfer|wire|bank in|send funds|bayar|pindah(?:kan)?)\b",
+    re.IGNORECASE,
 )
 
 Method = Literal["template", "model"]
@@ -183,11 +184,9 @@ def read_register() -> Register | None:
 def same_destination(
     register: Register, destination: Destination, fields: Fields
 ) -> bool:
-    return register.bank_name(destination.bank) == register.bank_name(
-        fields.bank
-    ) and normalized_account(destination.account) == normalized_account(
-        fields.account or ""
-    )
+    return destination_key(
+        register, destination.bank, destination.account
+    ) == destination_key(register, fields.bank, fields.account)
 
 
 def similar_payee(left: str, right: str) -> bool:
@@ -211,6 +210,8 @@ def screen(
     extraction: Extraction | None,
     register: Register | None,
     sender: str | None = None,
+    *,
+    include_message_split: bool = True,
 ) -> Result:
     fields = grounded_fields(text, extraction.fields) if extraction else None
     amount = amount_sen(fields.amount) if fields and fields.amount else None
@@ -236,6 +237,13 @@ def screen(
                 detail="The company register is unavailable or invalid.",
             )
         )
+
+    if (
+        include_message_split
+        and register
+        and (split := message_split_detail(register, text))
+    ):
+        blocks.append(Reason(code="split_payment", detail=split))
 
     if identity.risk == "possible_impersonation":
         blocks.append(Reason(code=identity.risk, detail=identity.detail))
@@ -274,7 +282,8 @@ def screen(
         and not any((fields.account, fields.amount, fields.invoice))
         and register
         and not blocks
-        and re.search(r"\b(?:balance|baki)\b", text, re.I)
+        and not holds
+        and re.search(r"\b(?:balance|baki)\b", text, re.IGNORECASE)
     ):
         return Result(
             status="screened",
@@ -486,3 +495,21 @@ def screen(
             )
         ],
     )
+
+
+def apply_split(store, source, parsed, result, request_id=None):
+    groups = source_members(store.register, source.text, parsed)
+    if groups:
+        window = store.split_window
+        if request_id is None or request_id in window.current_ids:
+            detail = split_detail(groups, window.groups)
+            if detail:
+                # Include all matching workspace instructions in the displayed total.
+                result.reasons = [
+                    r for r in result.reasons if r.code != "split_payment"
+                ]
+                result.reasons.insert(0, Reason(code="split_payment", detail=detail))
+                result.status = "screened"
+                result.verdict = "BLOCK"
+                result.next_action = "escalate"
+    return result

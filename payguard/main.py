@@ -8,7 +8,7 @@ from .autonomy import router as autonomy_router
 from .database import transaction
 from .extraction import extract
 from .request import Request
-from .screening import Result, screen
+from .screening import Result, apply_split, screen
 from .workflow import router as workflow_router
 
 EXAMPLE = "Please pay Meranti Office Supply RM4,800 for INV-1048 to Maybank account 0012 3400 7841."
@@ -45,12 +45,16 @@ def screen_in_workspace(request, method, fields):
         with transaction() as store:
             if method == "model" and fields is None:
                 observe_outage(store)
-            return apply_mode(
-                screen(
-                    request.text, method, fields, store.register, sender=request.sender
-                ),
-                store,
+            result = screen(
+                request.text,
+                method,
+                fields,
+                store.register,
+                sender=request.sender,
+                include_message_split=False,
             )
+            apply_split(store, request, fields, result)
+            return apply_mode(result, store)
     except HTTPException as error:
         if error.status_code != 503:
             raise

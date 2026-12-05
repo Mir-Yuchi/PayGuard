@@ -2,7 +2,7 @@
 
 import os
 from contextlib import contextmanager
-from functools import lru_cache
+from functools import cached_property, lru_cache
 
 import psycopg
 from fastapi import HTTPException
@@ -10,6 +10,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .screening import Register, read_register
+from .split import SplitWindow
 
 
 @lru_cache(maxsize=8)
@@ -40,6 +41,9 @@ def initialize(dsn: str):
                 revision int NOT NULL, event text NOT NULL, details jsonb NOT NULL,
                 created_at timestamptz NOT NULL DEFAULT now()
             )""")
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS pgd_revision_intake ON pgd_events(review_id, revision, created_at)
+            WHERE event IN ('created', 'edited')""")
 
 
 class Store:
@@ -49,7 +53,19 @@ class Store:
         self.autonomy = autonomy
         self.register: Register = register
 
+    @cached_property
+    def split_window(self):
+        rows = self.conn.execute(
+            """SELECT r.id, r.content FROM pgd_reviews r JOIN pgd_events e ON e.review_id=r.id
+               AND e.revision=(r.content->>'revision')::int AND e.event IN ('created','edited')
+               WHERE r.workspace=%s AND r.content->>'state' <> 'rejected'
+               AND e.created_at >= statement_timestamp() - interval '24 hours'""",
+            (self.name,),
+        )
+        return SplitWindow(self.register, rows)
+
     def save_registry(self):
+        self.__dict__.pop("split_window", None)
         self.conn.execute(
             "UPDATE pgd_workspaces SET registry=%s WHERE name=%s",
             (Jsonb(self.register.model_dump(mode="json")), self.name),
@@ -85,6 +101,7 @@ class Store:
         self.save_content(record.model_dump(mode="json"), event, reused_verification_id)
 
     def save_content(self, content, event, reused_verification_id=None):
+        self.__dict__.pop("split_window", None)
         self.conn.execute(
             """
             INSERT INTO pgd_reviews (id, workspace, content) VALUES (%s,%s,%s)
