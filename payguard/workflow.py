@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from .autonomy import apply_mode, observe_outage
+from .autonomy import apply_mode, observe_model_result
 from .database import Store, transaction
 from .extraction import Extraction, extract
 from .orders import Payment, approved_order_matches, normalized_account
@@ -163,6 +163,16 @@ def current_result(store, record):
                 )
             ]
     apply_split(store, record.source, record.extraction, result, record.id)
+    # An availability incident restricts new decisions. A prior approval still
+    # needs the same revision, registry evidence and passing business rules.
+    if (
+        store.autonomy.get("ordinary_supervision")
+        and record.state == "approved"
+        and record.approval_revision == record.revision
+        and record.approval_basis == destination_basis(result)
+        and record.comparison_basis is None
+    ):
+        return result
     return apply_mode(result, store)
 
 
@@ -333,25 +343,31 @@ def finish_check(request_id, revision, source):
     # The revision reservation has already invalidated the old approval. No model call holds a database lock.
     method, extraction = extract(source.text, source.channel)
     with transaction() as store:
-        record = load(store, request_id, revision)
-        if record.state in {"released", "rejected"}:
-            raise HTTPException(409, "Request is closed")
-        if method == "model" and extraction is None:
-            observe_outage(store)
-        record.method = method
-        record.extraction = extraction
-        result = current_result(store, record)
-        start_challenge(store, record, result)
-        store.save(
-            record,
-            "screened",
-            reused_verification_id=(
-                result.supplier.verification_id
-                if result.verdict == "ACT" and result.supplier
-                else None
-            ),
-        )
-        return view(store, record)
+        if method == "model":
+            observe_model_result(store, success=extraction is not None)
+        record = load(store, request_id)
+        if record.revision != revision:
+            conflict = "The request changed. Reload its latest revision."
+        elif record.state in {"released", "rejected"}:
+            conflict = "Request is closed"
+        else:
+            record.method = method
+            record.extraction = extraction
+            result = current_result(store, record)
+            start_challenge(store, record, result)
+            store.save(
+                record,
+                "screened",
+                reused_verification_id=(
+                    result.supplier.verification_id
+                    if result.verdict == "ACT" and result.supplier
+                    else None
+                ),
+            )
+            return view(store, record)
+    # A stale response still observed one model result. Commit that observation
+    # without writing any evidence into the replacement revision.
+    raise HTTPException(409, conflict)
 
 
 @router.post("/requests", response_model=Review)

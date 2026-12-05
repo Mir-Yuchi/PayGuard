@@ -3,7 +3,7 @@
 import hashlib
 import logging
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 from uuid import UUID, uuid4
@@ -63,6 +63,8 @@ class ModeEvent(BaseModel):
 class Policy(Status):
     epoch: int = 0
     outages: int = 0
+    ordinary_failures: list[datetime] = Field(default_factory=list)
+    ordinary_supervision: bool = False
     streak_config: Configuration | None = None
     unsafe_configs: list[Configuration] = Field(default_factory=list)
     failed_cases: set[str] = Field(default_factory=set)
@@ -181,20 +183,24 @@ def measure(simulated: bool) -> ControlRun:
     )
 
 
-def persist(store, policy: Policy):
+def persist(store, policy: Policy, *, control_failed: bool = False):
     before = store.autonomy.get("mode", "normal")
     if (before, store.autonomy.get("reason")) != (policy.mode, policy.reason):
         store.conn.execute(
             "INSERT INTO pgd_mode_events(workspace, mode, reason) VALUES (%s, %s, %s)",
             (store.name, policy.mode, policy.reason),
         )
-    if before != policy.mode:
+    if control_failed or before != policy.mode:
+        preserve_approvals = not control_failed and (
+            policy.ordinary_supervision
+            or store.autonomy.get("ordinary_supervision", False)
+        )
         policy.epoch += 1
         rows = store.conn.execute(
             """SELECT content FROM pgd_reviews WHERE workspace=%s AND
             content->>'state' IN ('screened','approved') AND
-            (content->>'state'='approved' OR content->>'comparison_basis' IS NOT NULL)""",
-            (store.name,),
+            ((content->>'state'='approved' AND NOT %s) OR content->>'comparison_basis' IS NOT NULL)""",
+            (store.name, preserve_approvals),
         )
         for row in rows:
             content = row["content"]
@@ -203,7 +209,7 @@ def persist(store, policy: Policy):
                 approval_revision=None,
                 approval_basis=None,
                 comparison_basis=None,
-                last_change="Autonomy mode changed. Review this revision again.",
+                last_change="Autonomy checks require this revision to be reviewed again.",
             )
             store.save_content(content, "autonomy_invalidated")
     store.autonomy = policy.model_dump(mode="json")
@@ -231,10 +237,30 @@ def supervise(policy: Policy, reason: Failure):
         policy.recovery_requirement = "Pass two consecutive complete, correct live control runs on the active configuration."
 
 
-def observe_outage(store):
+def observation_time() -> datetime:
+    return datetime.now(UTC)
+
+
+def observe_model_result(store, *, success: bool):
+    # The workspace row is locked at this point. Observe one terminal outcome per
+    # model extraction, irrespective of the number of upstream retry attempts.
     policy = Policy.model_validate(store.autonomy)
+    if success:
+        if policy.ordinary_failures:
+            policy.ordinary_failures.clear()
+            persist(store, policy)
+        return
+    now = observation_time()
+    cutoff = now - timedelta(minutes=5)
+    recent = [t for t in policy.ordinary_failures if t >= cutoff]
+    policy.ordinary_failures = [*recent[-2:], now]
     policy.outages += 1
-    supervise(policy, "outage")
+    if policy.mode == "normal" and len(policy.ordinary_failures) == 3:
+        policy.ordinary_supervision = True
+        supervise(policy, "outage")
+    elif policy.mode == "supervised":
+        policy.needs_two_runs = True
+        supervise(policy, policy.reason or "outage")
     persist(store, policy)
 
 
@@ -254,6 +280,9 @@ def apply_mode(result: Result, store) -> Result:
 def record_run(store, run: ControlRun, starting_outages: int) -> Policy:
     policy = Policy.model_validate(store.autonomy)
     policy.last_run = run
+    control_failed = run.outcome != "passed"
+    if control_failed:
+        policy.ordinary_supervision = False
     if run.outcome == "unsafe_act":
         policy.failed_cases.update(
             c.fingerprint
@@ -291,7 +320,7 @@ def record_run(store, run: ControlRun, starting_outages: int) -> Policy:
         "INSERT INTO pgd_control_runs(id,workspace,details) VALUES (%s,%s,%s)",
         (run.id, store.name, Jsonb(run.model_dump(mode="json"))),
     )
-    persist(store, policy)
+    persist(store, policy, control_failed=control_failed)
     return policy
 
 

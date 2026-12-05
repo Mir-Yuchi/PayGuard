@@ -117,7 +117,8 @@ def test_real_outage_and_changes_to_active_configuration_reset_streak(
     original_model = extraction.model_extract
     monkeypatch.setattr(extraction, "model_extract", lambda *_: None)
     request = {"channel": "email", "text": "Please look at the new payment message."}
-    assert ok(client.post("/screen", json=request))["status"] == "unverified"
+    for _ in range(3):
+        assert ok(client.post("/screen", json=request))["status"] == "unverified"
     assert ok(client.get("/autonomy"))["reason"] == "outage"
     monkeypatch.setattr(extraction, "model_extract", original_model)
     assert control(client)["correct_runs"] == 1
@@ -241,3 +242,127 @@ def test_history_records_transitions_in_workspaces(client, monkeypatch):
     assert history[0]["at"] >= history[1]["at"]
     monkeypatch.setenv("PAYGUARD_WORKSPACE", str(uuid4()))
     assert ok(client.get("/autonomy/history")) == []
+
+
+def ordinary_failure(client, endpoint="/screen", **extra):
+    return ok(
+        client.post(
+            endpoint, json={"channel": "email", "text": "Review this message.", **extra}
+        )
+    )
+
+
+def test_ordinary_threshold_preserves_old_approvals_and_control_still_revokes(
+    client, monkeypatch
+):
+    approved = []
+    for invoice in range(1015, 1018):
+        source = SUPPLIER_REQUEST | {
+            "text": SUPPLIER_REQUEST["text"].replace("1048", str(invoice))
+        }
+        approved.append(
+            ok(action(client, ok(client.post("/requests", json=source)), "approve"))
+        )
+    with monkeypatch.context() as patch:
+        patch.setattr(extraction, "model_extract", lambda *_: None)
+        assert ordinary_failure(client)["status"] == "unverified"
+        assert ok(client.get("/autonomy"))["mode"] == "normal"
+        assert ok(client.post("/screen", json=SUPPLIER_REQUEST))["verdict"] == "ACT"
+        draft = ordinary_failure(client, "/requests")
+        assert ok(client.get("/autonomy"))["mode"] == "normal"
+        ordinary_failure(client, f"/requests/{draft['id']}/edit", revision=1)
+        assert ok(client.get("/autonomy"))["mode"] == "supervised"
+    assert ok(client.post("/screen", json=SUPPLIER_REQUEST))["verdict"] == "ASK"
+    assert (
+        "release"
+        in ok(client.get("/requests/" + approved[0]["id"]))["available_actions"]
+    )
+    assert ok(action(client, approved[0], "release"))["state"] == "released"
+    control(client)
+    assert control(client)["mode"] == "normal"
+    assert ok(action(client, approved[1], "release"))["state"] == "released"
+    with monkeypatch.context() as patch:
+        patch.setattr(extraction, "model_extract", lambda *_: None)
+        for _ in range(3):
+            ordinary_failure(client)
+    assert ok(client.get("/autonomy"))["mode"] == "supervised"
+    control(client, simulated=True)
+    assert action(client, approved[2], "release").status_code == 409
+
+
+def test_ordinary_window_resets_on_valid_model_and_expires(client, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime(2026, 12, 5, tzinfo=UTC)
+    monkeypatch.setattr(autonomy, "observation_time", lambda: now)
+    values = [
+        None,
+        None,
+        extraction.extract(SUPPLIER_REQUEST["text"], "email")[1],
+        None,
+        None,
+        None,
+        None,
+    ]
+    monkeypatch.setattr(extraction, "model_extract", lambda *_: values.pop(0))
+    for _ in range(4):
+        ordinary_failure(client)
+        assert ok(client.get("/autonomy"))["mode"] == "normal"
+    now += timedelta(minutes=5, seconds=1)
+    for _ in range(2):
+        ordinary_failure(client)
+        assert ok(client.get("/autonomy"))["mode"] == "normal"
+    now += timedelta(minutes=5)
+    ordinary_failure(client)
+    assert ok(client.get("/autonomy"))["mode"] == "supervised"
+
+
+def test_concurrent_failures_demote_once_and_preserved_approvals_recheck_invoices(
+    client, monkeypatch
+):
+    approvals = [
+        ok(
+            action(
+                client, ok(client.post("/requests", json=SUPPLIER_REQUEST)), "approve"
+            )
+        )
+        for _ in range(2)
+    ]
+    monkeypatch.setattr(extraction, "model_extract", lambda *_: None)
+    with ThreadPoolExecutor() as pool:
+        outcomes = list(pool.map(lambda _: ordinary_failure(client), range(3)))
+    assert all(result["status"] == "unverified" for result in outcomes)
+    assert len(ok(client.get("/autonomy/history"))) == 1
+    assert ok(client.get("/autonomy"))["mode"] == "supervised"
+    assert ok(action(client, approvals[0], "release"))["state"] == "released"
+    assert action(client, approvals[1], "release").status_code == 409
+
+
+def test_superseded_edit_counts_its_model_completion_without_replacing_new_revision(
+    client, monkeypatch
+):
+    original = ok(client.post("/requests", json=SUPPLIER_REQUEST))
+    started, finish = Event(), Event()
+
+    def failed(text, _channel):
+        if text == "First edit":
+            started.set()
+            assert finish.wait(5)
+
+    monkeypatch.setattr(extraction, "model_extract", failed)
+    ordinary_failure(client)
+    ordinary_failure(client)
+    with ThreadPoolExecutor() as pool:
+        future = pool.submit(
+            action, client, original, "edit", channel="email", text="First edit"
+        )
+        assert started.wait(5)
+        try:
+            current = ok(client.get("/requests/" + original["id"]))
+            final = ok(action(client, current, "edit", **SUPPLIER_REQUEST))
+        finally:
+            finish.set()
+        assert future.result().status_code == 409
+    assert ok(client.get("/autonomy"))["mode"] == "supervised"
+    saved = ok(client.get("/requests/" + original["id"]))
+    assert saved["revision"] == final["revision"] and saved["source"] == final["source"]

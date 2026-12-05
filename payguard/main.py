@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .autonomy import apply_mode, observe_outage
+from .autonomy import apply_mode, observe_model_result
 from .autonomy import router as autonomy_router
 from .database import transaction
 from .evaluation import router as evaluation_router
@@ -62,8 +62,8 @@ async def request_validation_error(request, exc: RequestValidationError):
 def screen_in_workspace(request, method, fields):
     try:
         with transaction() as store:
-            if method == "model" and fields is None:
-                observe_outage(store)
+            if method == "model":
+                observe_model_result(store, success=fields is not None)
             result = screen(
                 request.text,
                 method,
