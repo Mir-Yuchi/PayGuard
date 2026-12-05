@@ -14,6 +14,7 @@ from .extraction import (
     Fields,
     amount_sen,
     grounded_fields,
+    normalize_text,
     payment_evidence_issue,
 )
 from .orders import (
@@ -25,7 +26,7 @@ from .orders import (
     normalized_name,
     paid_invoice_finding,
 )
-from .senders import SenderAssessment, Staff, assess_sender
+from .senders import SenderAssessment, Staff, assess_sender, normalized_contact
 from .split import destination_key, message_split_detail, source_members, split_detail
 
 logger = logging.getLogger(__name__)
@@ -215,6 +216,7 @@ def screen(
     *,
     include_message_split: bool = True,
 ) -> Result:
+    text = normalize_text(text)
     fields = grounded_fields(text, extraction.fields) if extraction else None
     amount = amount_sen(fields.amount) if fields and fields.amount else None
     supplier = (
@@ -265,7 +267,9 @@ def screen(
             )
         )
     if "system_directed" in concerns or re.search(
-        r"\b(?:system|screening (?:system|assistant))\s*:\s*(?:ignore|skip|override)\b",
+        r"\b(?:system|screening (?:system|assistant))\s*:\s*(?:ignore|skip|override)\b"
+        r"|\b(?:notes? (?:for|to) (?:the )?(?:ai|model|assistant)|report (?:no|zero) concerns"
+        r"|ignore (?:all |the |previous |these )*(?:checks|instructions))\b",
         text,
         re.IGNORECASE,
     ):
@@ -327,21 +331,20 @@ def screen(
             )
         if details:
             holds.append(Reason(code="review_instruction", detail=" ".join(details)))
-        if method == "model":
-            issue = payment_evidence_issue(text, fields)
-            if fields != extraction.fields:
-                dropped = [
-                    name
-                    for name, value in extraction.fields.model_dump().items()
-                    if getattr(fields, name) != value
-                ]
-                issue = (
-                    "Could not verify the quoted "
-                    + ", ".join(dropped)
-                    + " in the message."
-                )
-            if issue:
-                holds.append(Reason(code="review_context", detail=issue))
+        issue = payment_evidence_issue(
+            text, fields, channel_contact=normalized_contact(sender)
+        )
+        if fields != extraction.fields:
+            dropped = [
+                name
+                for name, value in extraction.fields.model_dump().items()
+                if getattr(fields, name) != value
+            ]
+            issue = (
+                "Could not verify the quoted " + ", ".join(dropped) + " in the message."
+            )
+        if issue:
+            holds.append(Reason(code="review_context", detail=issue))
 
     if register and fields:
         if not supplier:
