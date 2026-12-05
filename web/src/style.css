@@ -823,8 +823,8 @@ textarea { min-height: 150px; resize: vertical; line-height: 1.6; }
 .examples button { margin: 10px 8px 0 0; text-align: left; }
 .mail { margin-top: 22px; border-radius: var(--r-surface); background: var(--night-raised); padding: clamp(18px, 3vw, 32px); box-shadow: var(--lift-surface); }
 .mail-meta, .scope { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 8px 18px; margin: 20px 0; }
-.mail-meta span, .scope dt { color: var(--ink-3); }
-.mail-meta strong, .scope dd { overflow-wrap: anywhere; font-weight: 600; }
+.mail-meta dt, .scope dt { color: var(--ink-3); }
+.mail-meta dd, .scope dd { overflow-wrap: anywhere; font-weight: 600; }
 .checking-view h2 { display: flex; align-items: center; gap: 10px; }
 .checking-view .sender-meta, .checking-view .bubble { margin-top: 18px; }
 .checking-view .pending-spin { animation: spin 800ms linear infinite; }
@@ -922,3 +922,17 @@ textarea { min-height: 150px; resize: vertical; line-height: 1.6; }
 .control-capability strong { display: block; margin: 6px 0 12px; font-size: 96px; font-weight: 800; letter-spacing: -.04em; line-height: .92; }
 .control-capability strong[data-held="true"] { color: var(--state-checking); }
 .control-meaning { font-size: 19px; color: var(--ink-2); }
+
+.app[data-recipient] { display: block; height: auto; min-height: 100dvh; }
+.app[data-recipient] .detail { padding-inline: 18px; }
+.recipient { margin-inline: auto; }
+.recipient-header h1 { overflow-wrap: anywhere; }
+.recipient-header button { min-height: 44px; }
+.recipient .mail { background: var(--night-lift); }
+.recipient .recipient-value { font-size: 28px; font-weight: 750; }
+.recipient .digit.is-changed { padding-inline: 2px; border-radius: 3px; background: var(--state-checking); color: var(--ink-on-light); }
+@media (max-width: 760px) {
+  .recipient .scope { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .recipient .scope dd + dt { margin-top: 8px; }
+  .recipient .decisions { margin-top: 16px; }
+}

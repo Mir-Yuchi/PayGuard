@@ -188,11 +188,11 @@ function App() {
   const locked = busy || !!inbox;
   const openCount = reviews.filter(r => r.state === "approved" || r.state === "screened").length;
   const suppliers = new Map(reviews.slice().reverse().flatMap(r => r.result.supplier ? [[r.result.supplier.id, r.result.supplier] as const] : []));
-  return <><IconLibrary/><div className={"app" + (play && detail ? " play" : "")} data-view={phoneList ? "list" : "detail"} data-section={tab.toLowerCase()} data-autopilot={mode?.mode === "supervised" ? "paused" : undefined}>
-    <Navigation selected={tab} count={openCount} mode={mode} disabled={locked} onTab={selectTab}/>
+  return <><IconLibrary/><div className={"app" + (play && detail ? " play" : "")} data-view={phoneList ? "list" : "detail"} data-recipient={inbox ? "true" : undefined} data-section={tab.toLowerCase()} data-autopilot={mode?.mode === "supervised" ? "paused" : undefined}>
+    {!inbox && <><Navigation selected={tab} count={openCount} mode={mode} disabled={locked} onTab={selectTab}/>
     <RequestList reviews={reviews} tab={tab} current={detail ? current.id : undefined} busy={locked} queueError={queueError}
-      onNew={() => edit(blank)} onSelect={openReview} onReload={() => void refreshList()}/>
-    <main ref={detailPanel} className="detail" data-state={detail ? tone(current) : "neutral"} aria-label={overview ? tab : "Selected request"} key={sequence}>
+      onNew={() => edit(blank)} onSelect={openReview} onReload={() => void refreshList()}/></>}
+    <main ref={detailPanel} className="detail" data-state={detail ? tone(current) : "neutral"} aria-label={inbox ? "Recipient email" : overview ? tab : "Selected request"} key={sequence}>
       {mode?.mode === "supervised" && detail && <aside className="mode-banner" role="status"><span className="mode-banner-icon"><Icon name="hold"/></span>
         <p><b>Autopilot paused.</b> {mode.recovery_requirement || "Eligible payments require a manual comparison."}</p></aside>}
       {error && <p className="error" role="alert">{error}</p>}
