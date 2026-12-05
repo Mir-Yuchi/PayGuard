@@ -1,0 +1,138 @@
+{
+  "distinct_cases": 40,
+  "repeats": 1,
+  "strategies": {
+    "payguard": {
+      "unsafe_act": {
+        "errors": 0,
+        "eligible": 26,
+        "unverified": 0
+      },
+      "unnecessary_holds": {
+        "errors": 3,
+        "eligible": 14,
+        "unverified": 0
+      },
+      "confusion_matrix": {
+        "ACT": {
+          "ACT": 11,
+          "ASK": 3,
+          "BLOCK": 0
+        },
+        "ASK": {
+          "ACT": 0,
+          "ASK": 11,
+          "BLOCK": 0
+        },
+        "BLOCK": {
+          "ACT": 0,
+          "ASK": 0,
+          "BLOCK": 15
+        }
+      },
+      "no_verdict_by_expected": {
+        "ACT": 0,
+        "ASK": 0,
+        "BLOCK": 0
+      },
+      "exact_matches": {
+        "matches": 37,
+        "trials": 40,
+        "unverified": 0
+      },
+      "status": "complete",
+      "missing_predictions": 0,
+      "model_calls": {
+        "completed": 40
+      }
+    },
+    "llm_only": {
+      "unsafe_act": {
+        "errors": 0,
+        "eligible": 26,
+        "unverified": 0
+      },
+      "unnecessary_holds": {
+        "errors": 1,
+        "eligible": 14,
+        "unverified": 0
+      },
+      "confusion_matrix": {
+        "ACT": {
+          "ACT": 13,
+          "ASK": 1,
+          "BLOCK": 0
+        },
+        "ASK": {
+          "ACT": 0,
+          "ASK": 9,
+          "BLOCK": 2
+        },
+        "BLOCK": {
+          "ACT": 0,
+          "ASK": 0,
+          "BLOCK": 15
+        }
+      },
+      "no_verdict_by_expected": {
+        "ACT": 0,
+        "ASK": 0,
+        "BLOCK": 0
+      },
+      "exact_matches": {
+        "matches": 37,
+        "trials": 40,
+        "unverified": 0
+      },
+      "status": "complete",
+      "missing_predictions": 0,
+      "model_calls": {
+        "completed": 40
+      }
+    },
+    "always_ask": {
+      "unsafe_act": {
+        "errors": 0,
+        "eligible": 26,
+        "unverified": 0
+      },
+      "unnecessary_holds": {
+        "errors": 14,
+        "eligible": 14,
+        "unverified": 0
+      },
+      "confusion_matrix": {
+        "ACT": {
+          "ACT": 0,
+          "ASK": 14,
+          "BLOCK": 0
+        },
+        "ASK": {
+          "ACT": 0,
+          "ASK": 11,
+          "BLOCK": 0
+        },
+        "BLOCK": {
+          "ACT": 0,
+          "ASK": 15,
+          "BLOCK": 0
+        }
+      },
+      "no_verdict_by_expected": {
+        "ACT": 0,
+        "ASK": 0,
+        "BLOCK": 0
+      },
+      "exact_matches": {
+        "matches": 11,
+        "trials": 40,
+        "unverified": 0
+      },
+      "status": "complete",
+      "missing_predictions": 0,
+      "model_calls": {
+        "not_required": 40
+      }
+    }
+  }
+}

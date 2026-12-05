@@ -1,0 +1,30 @@
+{
+  "started_utc": "2026-12-05T05:55:59.840592+00:00",
+  "git_revision": "33618614460474ffafa66460553117f58d418fdb",
+  "model": "gpt-6-luna",
+  "repeats": 1,
+  "offline": false,
+  "trusted_from_header": true,
+  "scope": "open synthetic independent cases, initial screening",
+  "sha256": {
+    "cases": "04a9bae979f8c7a5fa1751a8da1086392f77d8e8af9025953171f61e0fcb4b2b",
+    "register": "d68b77c2fd696fa643f95de486d8feff1f07c0ac17b1d78c938f6242b48c840a",
+    "dependency_lock": "6f065e00d8587917e578a6a38a21c499ce3ce729bd05217b477448b778c32f8f",
+    "extractor_prompt": "ac109f16f9ff0a9fc738e95fa7747501379492e1a91452af949a65113daa6b94",
+    "llm_only_prompt": "268a1bd9b9a20cd7684574e3d86a7f2c8982b4060fc5d5d3c65f52e5c6269280",
+    "code": {
+      "payguard/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "payguard/autonomy.py": "d086a364b483e8fc9c9be3e4e0279c24eaf6cb15256f4305e56acf4ba925b6a4",
+      "payguard/database.py": "14cd1a58ad212b3f4e8669bb204f17cc3fda3d475364905d811b8ee670ff3478",
+      "payguard/extraction.py": "cfbc191994d5d1d791cc2604fd71e791fa5e1cfe171670fb2ce797c302f75d58",
+      "payguard/main.py": "5f3ac2ccb21b2c362b75c85406367f45d44d73084b86b8790aebf74d55b6c2ff",
+      "payguard/orders.py": "87a44095efbd9cfde1e6ce4bdc36c8a957dcae89caca1a33035168fb34809202",
+      "payguard/request.py": "ca5d8e35e83aab539b22a5e33a6106b0ea65b72c7f0d65c79cf61b8e6098e3bf",
+      "payguard/screening.py": "0007fad37106be4b46b7fe80eabfdfe97d4e76921990bca86838b06fa659af05",
+      "payguard/senders.py": "9191a95f32da1c6eb08746246885e61a0f8eeaf29e32276479bcc672212adc60",
+      "payguard/split.py": "0033880f77730d04943d6913516d2b6aa26c36bb2dc20531962fd1311938f3dd",
+      "payguard/workflow.py": "3cace48a4dcb12769244b9db5ecf2527549b966b70ef6da81f58f2c3c5054c1e",
+      "eval/evaluate.py": "f444b5d6603ee2aa403948facf70cbe910226381fb68ce90ecb54c1494151df1"
+    }
+  }
+}
