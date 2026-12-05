@@ -203,21 +203,31 @@ def grounded_fields(text: str, fields: Fields) -> Fields:
 FROM_PHONE = re.compile(
     r"\AFrom:[ \t]*\+[1-9][0-9 ()-]{6,22}[ \t]*(?=\r?$)", re.IGNORECASE | re.MULTILINE
 )
-OTHER_MONEY = re.compile(
-    r"[$€£¥]|\b(?:RM|MYR|USD|SGD|EUR|GBP|CNY|JPY|AUD|INR|THB|IDR)\s*[+-]?\s*\d"
-    r"|\d\s*(?:RM|MYR|USD|SGD|EUR|GBP|CNY|JPY|AUD|INR|THB|IDR)\b"
-    r"|\b(?:amount|fee|total|surcharge|charge|balance|deposit)\s*[:=]?\s*\d"
-    r"|\b\d+\.\d{2}\b",
+# A dated delivery note can carry numbers independently of the payment. Require
+# a date label or preposition so an unlabelled numeric sequence stays ambiguous.
+MONTH = (
+    r"Jan(?:uary|uari)?|Feb(?:ruary|ruari)?|Mar(?:ch)?|Mac|Apr(?:il)?|May|Mei|"
+    r"Jun(?:e)?|Jul(?:y|ai)?|Aug(?:ust)?|Ogos|Sep(?:tember)?|Oct(?:ober)?|"
+    r"Okt(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|Dis(?:ember)?"
+)
+DAY = r"(?:0?[1-9]|[12][0-9]|3[01])"
+DATE_METADATA = re.compile(
+    r"\b(?:on|dated|date|tarikh|pada)\s*:?\s*"
+    rf"(?:{DAY}\s+(?:{MONTH})(?:\s+20\d{{2}})?"
+    rf"|{DAY}/(?:0?[1-9]|1[0-2])/20\d{{2}}|20\d{{2}}-(?:0[1-9]|1[0-2])-{DAY})"
+    r"(?![\w/\-])",
     re.IGNORECASE,
 )
+COURTESY = re.compile(r"\blet (?:me|us) know if anything is missing\b", re.IGNORECASE)
 # Explicit conditions, prior payments and cancellations still require human review
 # if an extraction incorrectly reports one unconditional instruction.
+PAY_VERB = r"(?:pay|transfer|send|remit|wire|settle|bayar|pindah(?:kan)?)"
 QUALIFIED_PAYMENT = re.compile(
     r"\b(?:if|unless|hypothetically|contoh sahaja)\b"
-    r"|\b(?:previously|already)\s+(?:\w+\s+){0,2}(?:paid|sent|transferred)\b"
-    r"|\b(?:do not|don['’]?t|never|no|would)\s+(?:pay|transfer|send|remit|wire)\b"
-    r"|\b(?:or|also|then)\s+(?:send|transfer|pay|wire|remit)\b"
-    r"|\b(?:pay|send|transfer)\b[^.\n]{0,40}\b(?:twice|again)\b"
+    r"|\b(?:previously|already|sudah|telah|dah)\s+(?:\w+\s+){0,2}(?:paid|sent|transferred|settled|remitted|bayar|dibayar)\b"
+    rf"|\b(?:do not|don['’]?t|never|no|would|jangan)\s+{PAY_VERB}\b"
+    rf"|\b(?:or|also|then)\s+{PAY_VERB}\b"
+    rf"|\b{PAY_VERB}\b[^.\n]{{0,40}}\b(?:twice|again)\b"
     r"|\btransfer details\s*:|\bno\s*!",
     re.IGNORECASE,
 )
@@ -249,9 +259,8 @@ def has_single_payment_evidence(text: str, fields: Fields) -> bool:
         end = stop
     gaps.append(text[end:])
     remaining = "|".join(gaps)
-    if QUALIFIED_PAYMENT.search(remaining) or OTHER_MONEY.search(remaining):
+    if QUALIFIED_PAYMENT.search(COURTESY.sub(" ", remaining)):
         return False
-    return not any(
-        sum(c.isdigit() for c in match.group()) >= 5
-        for match in NUMBER_GROUPS.finditer(remaining)
-    )
+    # A residual number may be an unlabelled amount, a second invoice, or part
+    # of a wrapped destination. Its size and currency notation cannot clear it.
+    return not re.search(r"\d", DATE_METADATA.sub(" ", remaining))

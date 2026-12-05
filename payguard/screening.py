@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 NO_CHECK = re.compile(
     r"\b(?:(?:do\s+not|don['’]?t)\s+(?:call|contact\s+(?:the\s+)?supplier|tell\s+anyone)"
     r"|keep\s+(?:(?:this|it)\s+secret|this\s+between\s+us)"
+    r"|(?:skip|omit|bypass)\s+(?:the\s+)?(?:usual\s+)?call[ -]?back"
     r"|jangan\s+(?:call|telefon|hubungi|beritahu))\b",
     re.IGNORECASE,
 )
