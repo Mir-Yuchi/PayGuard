@@ -2,7 +2,7 @@
 
 import pytest
 
-from payguard.extraction import Extraction, Fields
+from payguard.extraction import Extraction, Fields, normalize_text
 from payguard.screening import DEFAULT_REGISTER, Register, screen
 
 FIELDS = Fields(
@@ -103,3 +103,48 @@ def test_cancelled_settled_instruction_requires_review():
     result = examine("Cancel this, it was settled last week.")
     assert result.verdict == "ASK"
     assert "review_context" in {r.code for r in result.reasons}
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Let me know if you have questions.",
+        "Kindly also send the remittance advice.",
+        "\nTel: +60 10 000 0202",
+        "\n+60 10 000 0202",
+        "\nSST: B10-2201-12345678",
+        "\nCompany Reg No: 202601012345",
+        "\nDO: 12345678",
+        "\nUnit price: 240.00",
+    ],
+)
+def test_routine_footer_is_separate_from_payment_fields(note):
+    assert examine(note).verdict == "ACT"
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "\nTel: +60 10 000 0202\nAdditional charge 30.",
+        "\nDO: 12345678 and a second amount of 100",
+        "\nDO: INV-1000",
+        "\nUnit price: 240.00\nAdditional fee 15.",
+        "Kindly also send the remittance advice and another payment.",
+        "Let me know if you have questions before paying.",
+    ],
+)
+def test_unresolved_instructions_beside_metadata_stay_on_hold(note):
+    assert examine(note).verdict == "ASK"
+
+
+@pytest.mark.parametrize("sender", ["+60100000202", "+60100000999"])
+@pytest.mark.parametrize("note", ["New account.", "DuitNow details to follow."])
+def test_redirection_is_checked_for_registered_and_unknown_senders(sender, note):
+    result = screen(f"{PAYMENT} {note}", "model", EXTRACTION, REGISTER, sender=sender)
+    assert result.verdict == "ASK"
+
+
+def test_native_decimal_digits_produce_the_same_account_identity():
+    assert normalize_text("٠٠١٢３４００٧٨٩٩") == "001234007899"
+    result = examine("Updated account: ٠٠١٢_٣٤٠٠_٧٨٩٩.")
+    assert result.verdict == "BLOCK"

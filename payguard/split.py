@@ -105,11 +105,13 @@ def source_members(register, text, parsed, sender=None):
         return grouped
     if parsed and parsed.instruction_count == 1:
         fields = grounded_fields(text, parsed.fields)
+        supplier = register.resolve_supplier(fields.supplier) if register else None
         if fields == parsed.fields and not payment_evidence_issue(
             text,
             fields,
             require_complete=False,
             channel_contact=normalized_contact(sender),
+            supplier_phone=normalized_contact(supplier.phone) if supplier else None,
         ):
             return members(register, [(text, fields)])
     return {}

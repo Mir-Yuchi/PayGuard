@@ -49,7 +49,7 @@ BANK_LABELS = (
     "Bank Rakyat",
     "Bank Muamalat",
 )
-GROUPED_NUMBER = re.compile(r"(?<!\w)\d+(?:[^\w]+\d+)*(?!\w)")
+GROUPED_NUMBER = re.compile(r"(?<![^\W_])\d+(?:[\W_]+\d+)*(?![^\W_])")
 
 
 def named_banks(text, register):

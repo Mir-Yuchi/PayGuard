@@ -370,7 +370,10 @@ def screen(
         if details:
             holds.append(Reason(code="review_instruction", detail=" ".join(details)))
         issue = payment_evidence_issue(
-            text, fields, channel_contact=normalized_contact(sender)
+            text,
+            fields,
+            channel_contact=normalized_contact(sender),
+            supplier_phone=normalized_contact(supplier.phone) if supplier else None,
         )
         if fields != extraction.fields:
             dropped = [

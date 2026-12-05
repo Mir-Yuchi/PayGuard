@@ -208,7 +208,7 @@ def assess_sender(
             if mismatch
             else "An unlisted sender claims internal authority and directs payment to an unverified payee or destination."
         )
-    elif evidence.status == "unknown" and CHANGE_NOTICE.search(text):
+    elif CHANGE_NOTICE.search(text):
         evidence.risk = "unverified_account_change"
-        evidence.detail = "An unlisted sender announced an account change. Verify it through a saved company contact."
+        evidence.detail = "The sender announced an account change. Verify it through a saved company contact."
     return evidence
