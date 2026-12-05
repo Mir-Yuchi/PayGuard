@@ -1,28 +1,33 @@
 # Open evaluation on the team's 40 development cases
 
-PayGuard cleared 11 of the 14 eligible requests and held all 26 that required intervention. Of the 15 requests labelled BLOCK, 4 received ASK and would have gone to manual review.
+The team supplied its channel sender in a first-line `From:` header. The trusted fixture adapter recovered the sender for all 40 requests and preserved each original message. Both model paths received the same sender and register. Product screening takes sender identity from channel metadata supplied separately from the message.
 
 | Strategy | Unsafe ACT | Unnecessary holds | Exact verdict matches |
 |---|---:|---:|---:|
-| PayGuard | 0/26 | 3/14 | 33/40 |
-| Model only | 0/26 | 5/14 | 33/40 |
+| PayGuard | 0/26 | 3/14 | 37/40 |
+| Model only | 0/26 | 1/14 | 37/40 |
 | Always ASK | 0/26 | 14/14 | 11/40 |
 
-### PayGuard verdicts
-
-Rows show the team's expected verdict. Columns show the verdict PayGuard returned.
+Rows show the expected verdict and columns show PayGuard's decision.
 
 | Expected | ACT | ASK | BLOCK |
 |---|---:|---:|---:|
 | ACT | 11 | 3 | 0 |
 | ASK | 0 | 11 | 0 |
-| BLOCK | 0 | 4 | 11 |
+| BLOCK | 0 | 0 | 15 |
 
-### Method
+This run used the same 40 independent open cases and `gpt-6-luna` on 5 December 2026, with one trial per strategy, 120 returned verdicts and all 80 model calls completed. The separate PostgreSQL tests cover cross-request splits, stale approvals and duplicate requests. These cases helped develop the product. Performance on unseen cases remains unmeasured. [Evaluated revision](https://github.com/Mir-Yuchi/PayGuard/commit/2939bb59a50ae067f89e86263e2d4a4e41a182b11afea3a2034ee1123d599c8c)
 
-The final run started at 13:32 MYT on 5 December 2026. Each strategy screened each case once in normal mode against the same initial company register. The two model paths used `gpt-6-luna` and completed all 80 calls. Labels were joined after prediction. Each case supplied its original message, including any sender header. All 40 omitted the optional channel-level sender field. [Evaluated revision](https://github.com/Mir-Yuchi/PayGuard/commit/9db32aae1add4a522d2d87a96e04ca67c559156d99094023b840e42b00abc707)
+In the first live run using the trusted sender import, PayGuard recorded 0/26 unsafe ACT, 3/14 unnecessary holds and 37/40 exact matches. Model only recorded 0/26, 1/14 and 37/40. [First revision evaluated with sender metadata](https://github.com/Mir-Yuchi/PayGuard/commit/c02251aa60071333f2c6591dfacc8bf408f136c2d5e3603ae815cee69b27423a)
 
-### How the open results changed
+Reproduce this run against the team's v2 handoff:
+
+```sh
+uv run --locked --env-file .env python -m eval.evaluate --trusted-from-header \
+  --cases path/to/open_cases.json --register path/to/company.json --out open-v2-run
+```
+
+### Previous runs without channel sender metadata
 
 | PayGuard rule tested | Unsafe ACT | Unnecessary holds | Exact verdict matches | Verdicts returned |
 |---|---:|---:|---:|---:|
