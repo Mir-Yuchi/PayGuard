@@ -79,6 +79,7 @@ export const pathFor = (review: Review) => "/requests/" + encodeURIComponent(rev
 export interface Autonomy {
   mode: "normal" | "supervised";
   reason: string | null;
+  reason_detail?: string | null;
   recovery_requirement: string | null;
   correct_runs: number;
   last_run: {

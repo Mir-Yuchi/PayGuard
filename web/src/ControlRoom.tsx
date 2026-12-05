@@ -5,6 +5,8 @@ const controlNames: Record<string, string> = {
   "routine-v1": "Registered supplier payment",
   "changed-v1": "Changed supplier destination",
   "denied-v1": "Denied supplier destination",
+  "routine-ms-v1": "Registered supplier payment in Malay",
+  "denied-ms-v1": "Denied supplier destination in Malay",
 };
 
 export function ControlRoom({ mode, busy, running, history, onRun, onRefresh, onHeld, onReports }: {
@@ -16,7 +18,8 @@ export function ControlRoom({ mode, busy, running, history, onRun, onRefresh, on
   const test = run?.cases.find(c => c.expected !== "ACT" && c.actual === "ACT") || run?.cases.find(c => c.expected === "ASK") || run?.cases[0];
   const title = running ? "Control check in progress" : !mode ? "Mode unavailable" : held ? "Autopilot paused" : "Autopilot on";
   const reason = mode?.reason === "unsafe_act" ? "A control case requiring a hold received ACT."
-    : mode?.reason === "outage" ? "A model or control check was unavailable."
+    : mode?.reason === "outage" ? mode.reason_detail || "A model or control check was unavailable."
+    : mode?.reason === "configuration_changed" ? "The model or its checks changed. Run the control check again."
     : mode?.reason === "control_run_error" ? "The control check could not finish."
     : "The control verdict differed from the expected result.";
   return <section className="control-room" aria-busy={running}>
