@@ -84,8 +84,13 @@ def paid_invoice_finding(
     ]
     # A unique formatted reference can corroborate altered payment details.
     # Several distinct paid IDs with that spelling need reconciliation first.
-    candidates = exact or formatting_matches
-    if len({row.invoice_no.casefold() for row in candidates}) > 1:
+    groups = re.findall(r"[a-z]+|[0-9]+", ref)
+    candidates = exact or [
+        row
+        for row in formatting_matches
+        if re.findall(r"[a-z]+|[0-9]+", row.invoice_no.casefold()) == groups
+    ]
+    if not exact and len({row.invoice_no.casefold() for row in formatting_matches}) > 1:
         candidates = []
     for row in candidates:
         if (

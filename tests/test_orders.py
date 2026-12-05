@@ -33,6 +33,13 @@ pytestmark = pytest.mark.usefixtures("snapshot_screening")
     ("old", "new", "overrides", "verdict", "code"),
     [
         ("INV-1000", "INV-1000", {}, "ASK", "paid_invoice"),
+        (
+            "INV-1000",
+            "INV-1-23",
+            {"invoice_no": "INV-12-3", "amount": "1000"},
+            "ASK",
+            "possible_paid_invoice",
+        ),
         ("MAYBANK", "Maybank Berhad", {}, "ASK", "paid_invoice"),
         ("MAYBANK", "MAYBANK", {"bank": "Maybank Berhad"}, "ASK", "paid_invoice"),
         ("4800.10", "4800.11", {}, "BLOCK", "altered_paid_invoice"),

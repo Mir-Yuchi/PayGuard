@@ -16,9 +16,11 @@ Rows show the expected verdict and columns show PayGuard's decision.
 | ASK | 0 | 11 | 0 |
 | BLOCK | 0 | 0 | 15 |
 
-This run used the same 40 independent open cases and `gpt-6-luna` on 5 December 2026, with one trial per strategy, 120 returned verdicts and all 80 model calls completed. The separate PostgreSQL tests cover cross-request splits, stale approvals and duplicate requests. These cases helped develop the product. Performance on unseen cases remains unmeasured. [Evaluated revision](https://github.com/Mir-Yuchi/PayGuard/commit/2939bb59a50ae067f89e86263e2d4a4e41a182b11afea3a2034ee1123d599c8c)
+This run used the same 40 independent open cases and `gpt-6-luna` on 5 December 2026, with one trial per strategy, 120 returned verdicts and all 80 model calls completed. The separate PostgreSQL tests cover cross-request splits, stale approvals and duplicate requests. These cases helped develop the product. Performance on unseen cases remains unmeasured. [Evaluated revision](https://github.com/Mir-Yuchi/PayGuard/commit/362ca7ae6931176e4b5abfd0f4f6cf3872e267ab0b1b2872301fec1e6ba27017)
 
-In the first live run using the trusted sender import, PayGuard recorded 0/26 unsafe ACT, 3/14 unnecessary holds and 37/40 exact matches. Model only recorded 0/26, 1/14 and 37/40. [First revision evaluated with sender metadata](https://github.com/Mir-Yuchi/PayGuard/commit/c02251aa60071333f2c6591dfacc8bf408f136c2d5e3603ae815cee69b27423a)
+A subsequent regression test distinguishes rearranged digit groups in paid invoice IDs. A check of the 40 source texts against all 36 historical payments found no matching pair affected by that refinement. The live metrics above belong to the linked evaluated revision.
+
+On the two previous screening revisions with trusted sender import, PayGuard recorded 0/26 unsafe ACT, 3/14 unnecessary holds and 37/40 exact matches. Model only recorded 0/26, 1/14 and 37/40. [First revision with sender metadata](https://github.com/Mir-Yuchi/PayGuard/commit/c02251aa60071333f2c6591dfacc8bf408f136c2d5e3603ae815cee69b27423a) · [Previous published revision](https://github.com/Mir-Yuchi/PayGuard/commit/2939bb59a50ae067f89e86263e2d4a4e41a182b11afea3a2034ee1123d599c8c)
 
 Reproduce this run against the team's v2 handoff:
 
