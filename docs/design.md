@@ -113,7 +113,9 @@ A saved `Review` contains `id` (string), `revision` (integer), `source` (the req
 - In the demo recipient panel only, `GET /demo/inbox/{challenge_id}` supplies the synthetic recipient's `code` and `contact`. `POST /requests/{id}/mock-reply` accepts `{revision, challenge_id, code, answer}` with answer confirm or deny and returns Review. The bookkeeper never enters the recipient's reply in their workspace.
 
 - `GET /autonomy` returns the current workspace's `mode` (normal/supervised), `reason`, `recovery_requirement`, `correct_runs` and `last_run`. The last run includes the model and policy fingerprints, each control's expected and actual verdict, completeness, and a `simulated` flag. Read this endpoint for the mode indicator.
-- `POST /autonomy/control-run` with `{}` runs three live controls and returns the updated status. With `{"simulate_outage":true}` it records a labelled, simulated outage. A concurrent run returns HTTP 409.
+- `GET /autonomy/history` returns persisted workspace transitions as `[{at, mode, reason}]`, newest first. A new workspace starts with an empty history.
+- `GET /evaluation/latest` returns the frozen development run, trial count, revision, model alias, and all three strategies with denominators and verdict matrices. It returns HTTP 404 if a snapshot file is missing.
+- `POST /autonomy/control-run` with `{}` runs three live controls and returns the updated status. With `{"simulate_outage":true}` it records a labelled, simulated outage. Outage simulation and both mock recipient routes require `PAYGUARD_DEMO=1` at startup. A concurrent run returns HTTP 409. A failed measurement records `control_run_error` and switches the workspace to supervised routing.
 - When `available_actions` includes `manual_compare`, show the reason `supervised_mode`. Submit the clerk's comparison to `POST /requests/{id}/manual-compare` with `{revision, payee, bank, account, amount_sen}`. The server returns the updated Review and offers approval when the values match. A mismatch returns HTTP 409.
 
 ## Autonomy and evidence

@@ -4,7 +4,7 @@ PayGuard helps a Malaysian SME bookkeeper decide whether a payment request is re
 
 ## Two-minute judge walkthrough
 
-From the repository root, use Node 22.12+, uv, Python 3.12+ and a running local PostgreSQL server. For live WhatsApp extraction, set `OPENAI_API_KEY` in your environment or a local `.env`. Run the setup once:
+From the repository root, use Node 22.12+, uv, Python 3.12+ and a running local PostgreSQL server. The seeded demo needs `OPENAI_API_KEY` in your environment or a local `.env` to extract the owner’s WhatsApp payment. If your account uses a different model, set `PAYGUARD_MODEL` to a model that supports structured output. Run the setup once.
 
 ```sh
 createdb payguard_demo
@@ -12,7 +12,7 @@ uv sync --locked
 npm ci --prefix web
 ```
 
-Start the demo with one command. It creates a fresh workspace, seeds three requests through the API and prints the local URL. Open that URL.
+Start the demo with one command. It creates a fresh workspace, seeds three requests through the API and prints the local URL. Open that URL. For a walkthrough without a model key, the [fixed-port instructions](#run-the-api-on-a-fixed-port) let you edit a supplier invoice and read the frozen results.
 
 ```sh
 npm run demo:reset --prefix web
@@ -57,7 +57,7 @@ curl -s http://127.0.0.1:8765/screen -H 'Content-Type: application/json' \
   -d '{"channel":"whatsapp","sender":"+60 10 000 0202","text":"Please pay Meranti Office Supply RM4,800 for INV-1048 to Maybank account 0012 3400 7841."}'
 ```
 
-A fresh workspace returns ACT for the original account. Change the final digit to 7 for ASK. The independently denied account ending 7899 returns BLOCK.
+A fresh workspace returns ACT for the original account. Change the final digit to 7 for ASK. The independently denied account ending 7899 returns BLOCK. The [evaluation endpoint](http://127.0.0.1:8765/evaluation/latest) serves the recorded results without calling a model.
 
 The documented sentence can be edited offline. Its extraction method is `template`. Other wording uses the OpenAI Responses API with structured output and reports `model`. The model ID is configurable with `PAYGUARD_MODEL`. A technical failure returns `unverified`, a null verdict and `retry`, unless an independent hard block already applies.
 
