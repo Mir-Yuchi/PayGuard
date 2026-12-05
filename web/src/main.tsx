@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/geist/wght.css";
 import "./style.css";
 import { api, ApiError, loadExamples, pathFor } from "./api";
-import type { Action, Autonomy, Example, Inbox, ManualComparison, Review, Source } from "./api";
+import type { Action, Autonomy, Example, Inbox, ManualComparison, ModeEvent, Review, Source } from "./api";
 import { Editor, CompareForm } from "./Editor";
 import { Recipient } from "./Recipient";
 import { CheckingView, ReviewView } from "./ReviewView";
 import { Reports } from "./Reports";
-import { ControlRoom, observeControl, type Observation } from "./ControlRoom";
+import { ControlRoom } from "./ControlRoom";
 import { IconLibrary, Icon } from "./Icons";
 import { Navigation, RequestList, type Tab } from "./Shell";
 import { canCompare, destination, tone } from "./payment";
@@ -30,12 +30,18 @@ function App() {
   const [tab, setTab] = useState<Tab>("Inbox");
   const [phoneList, setPhoneList] = useState(false);
   const [mode, setMode] = useState<Autonomy | null>(null);
-  const [modeHistory, setModeHistory] = useState<Observation[]>([]);
+  const [modeHistory, setModeHistory] = useState<ModeEvent[] | null>(null);
   const [runningControl, setRunningControl] = useState(false);
   const [examples, setExamples] = useState<Record<string, Example>>({});
   const [sequence, setSequence] = useState(0);
   const [play, setPlay] = useState(false);
   const expiredCheck = useRef("");
+  const detailPanel = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+    detailPanel.current?.scrollTo(0, 0);
+  }, [tab, phoneList, current?.id, current?.revision, current?.state, form, inbox, comparing]);
 
   function replay() {
     setPlay(true); setSequence(n => n + 1);
@@ -52,15 +58,14 @@ function App() {
     const url = new URL(location.href); url.searchParams.set("request", review.id);
     history.replaceState(null, "", url);
   }
-  function observeMode(value: Autonomy) {
-    setMode(value);
-    setModeHistory(items => observeControl(items, value));
-  }
   async function refreshMode() {
-    try { observeMode(await api<Autonomy>("/autonomy")); } catch { setMode(null); }
+    try { setMode(await api<Autonomy>("/autonomy")); } catch { setMode(null); }
   }
-  async function refreshList() {
-    await Promise.all([refreshMode(), (async () => {
+  async function refreshModeHistory() {
+    try { setModeHistory(await api<ModeEvent[]>("/autonomy/history")); } catch { setModeHistory(null); }
+  }
+  async function refreshList(withHistory = tab === "Control room") {
+    await Promise.all([refreshMode(), withHistory && refreshModeHistory(), (async () => {
       try { setReviews(await api<Review[]>(listPath)); setQueueError(false); } catch { setQueueError(true); }
     })()]);
   }
@@ -128,7 +133,7 @@ function App() {
   function control(simulate: boolean) {
     void run(async () => {
       setRunningControl(true);
-      try { observeMode(await api<Autonomy>("/autonomy/control-run", { simulate_outage: simulate })); }
+      try { setMode(await api<Autonomy>("/autonomy/control-run", { simulate_outage: simulate })); }
       finally { setRunningControl(false); }
       if (current) show(await api<Review>(pathFor(current)), true);
       await refreshList();
@@ -167,7 +172,7 @@ function App() {
     }
     setTab(next); setPlay(false); setForm(null); setComparing(false); setError("");
     setPhoneList(next === "Inbox" || next === "Approved");
-    void refreshList();
+    void refreshList(next === "Control room");
   }
 
   useEffect(() => {
@@ -187,7 +192,7 @@ function App() {
     <Navigation selected={tab} count={openCount} mode={mode} disabled={locked} onTab={selectTab}/>
     <RequestList reviews={reviews} tab={tab} current={detail ? current.id : undefined} busy={locked} queueError={queueError}
       onNew={() => edit(blank)} onSelect={openReview} onReload={() => void refreshList()}/>
-    <main className="detail" data-state={detail ? tone(current) : "neutral"} aria-label={overview ? tab : "Selected request"} key={sequence}>
+    <main ref={detailPanel} className="detail" data-state={detail ? tone(current) : "neutral"} aria-label={overview ? tab : "Selected request"} key={sequence}>
       {mode?.mode === "supervised" && detail && <aside className="mode-banner" role="status"><span className="mode-banner-icon"><Icon name="hold"/></span>
         <p><b>Autopilot paused.</b> {mode.recovery_requirement || "Eligible payments require a manual comparison."}</p></aside>}
       {error && <p className="error" role="alert">{error}</p>}
@@ -204,7 +209,7 @@ function App() {
         onAction={action} onInbox={openInbox} onRefresh={() => openReview(current)} onRetry={() => submit(current.source, true)}
         onControl={control} onCopy={() => edit(current.source)} onReplay={replay} backLabel={tab === "Approved" ? "Approved" : "Inbox"} onBack={() => selectTab(tab)}/>}
       {overview && tab === "Reports" && <Reports onBack={() => selectTab("Control room")}/>}
-      {overview && tab === "Control room" && <ControlRoom mode={mode} history={modeHistory} busy={busy} running={runningControl} onRun={control} onRefresh={() => void refreshMode()}
+      {overview && tab === "Control room" && <ControlRoom mode={mode} history={modeHistory} busy={busy} running={runningControl} onRun={control} onRefresh={() => void refreshList()}
         onHeld={held ? () => openReview(held) : undefined} onReports={() => selectTab("Reports")}/>}
       {overview && tab === "Suppliers" && <section className="overview"><h1>{tab}</h1>
           <p className="inbox-sub">Company records attached to reviewed requests</p>

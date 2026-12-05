@@ -83,6 +83,11 @@ export interface Autonomy {
     cases: { id: string; expected: string; actual: string | null; complete: boolean }[];
   } | null;
 }
+export interface ModeEvent {
+  at: string;
+  mode: Autonomy["mode"];
+  reason: string | null;
+}
 export type Verdict = "ACT" | "ASK" | "BLOCK";
 export interface Metric { errors: number; eligible: number }
 export interface Strategy {

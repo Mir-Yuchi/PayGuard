@@ -1,24 +1,5 @@
 import { time } from "./api";
-import type { Autonomy } from "./api";
-
-export interface Observation {
-  mode: Autonomy["mode"]; at: string; reason: string | null; runId?: string; title: string;
-}
-
-export function observeControl(history: Observation[], status: Autonomy): Observation[] {
-  const last = history[0];
-  const run = status.last_run;
-  const modeChanged = last?.mode !== status.mode || last?.reason !== status.reason;
-  if (!modeChanged && last?.runId === run?.id) return history;
-  const freshRun = run && run.id !== last?.runId;
-  let title = status.mode === "supervised" ? "Supervised mode active" : "Normal routing active";
-  if (last?.mode === "supervised" && status.mode === "normal") title = "Normal routing restored";
-  else if (!modeChanged && freshRun) title = "Control check " + run.outcome.replaceAll("_", " ");
-  return [{
-    title, mode: status.mode, reason: status.reason, runId: run?.id,
-    at: last && freshRun ? run.finished_at : new Date().toISOString(),
-  }, ...history];
-}
+import type { Autonomy, ModeEvent } from "./api";
 
 const controlNames: Record<string, string> = {
   "routine-v1": "Registered supplier payment",
@@ -27,12 +8,12 @@ const controlNames: Record<string, string> = {
 };
 
 export function ControlRoom({ mode, busy, running, history, onRun, onRefresh, onHeld, onReports }: {
-  mode: Autonomy | null; busy: boolean; running: boolean; history: Observation[]; onRun: (simulate: boolean) => void;
+  mode: Autonomy | null; busy: boolean; running: boolean; history: ModeEvent[] | null; onRun: (simulate: boolean) => void;
   onRefresh: () => void; onHeld?: () => void; onReports: () => void;
 }) {
   const run = mode?.last_run;
   const held = mode?.mode === "supervised";
-  const restored = mode?.mode === "normal" && history.some(item => item.mode === "supervised");
+  const restored = mode?.mode === "normal" && history?.[0]?.mode === "normal";
   const test = run?.cases.find(c => c.expected !== "ACT" && c.actual === "ACT") || run?.cases.find(c => c.expected === "ASK") || run?.cases[0];
   const title = running ? "Control check in progress" : !mode ? "Mode unavailable" : held ? "Supervision required" : restored ? "Normal routing restored" : "Normal routing";
   const reason = mode?.reason === "unsafe_act" ? "A control case requiring a hold received ACT." : mode?.reason === "outage" ? "A model or control check was unavailable." : "The control verdict differed from the expected result.";
@@ -57,10 +38,11 @@ export function ControlRoom({ mode, busy, running, history, onRun, onRefresh, on
         <div className="demo-actions"><button className="btn-demo" disabled={busy} onClick={() => onRun(true)}>Run fault fixture</button>
           <button className="btn-demo" disabled={busy} onClick={() => onRun(false)}>{held ? "Test corrected build" : "Run live controls"}</button></div></aside>
     </section>
-    <section className="workflow-panel"><h2>Mode history</h2><p className="quiet">Mode changes and control runs observed in this session</p>
-      <ol className="history">{history.map(item => <li key={item.at}><time>{time(item.at)}</time>
-        <strong>{item.title}</strong>
-        {item.reason && <span>{item.reason.replaceAll("_", " ")}</span>}</li>)}</ol>
+    <section className="workflow-panel"><h2>Mode history</h2>
+      {history?.length ? <ol className="history">{history.map(item => <li key={item.at}><time>{time(item.at)}</time>
+        <strong>{item.mode === "normal" ? "Normal routing restored" : "Supervised mode active"}</strong>
+        {item.reason && <span>{item.reason.replaceAll("_", " ")}</span>}</li>)}</ol> :
+        <p className="quiet">{history ? "No mode changes recorded" : "Mode history unavailable"}</p>}
       <button disabled={busy} className="text-action" onClick={onRefresh}>Refresh controls</button>
     </section></div>
     <div className="report-route"><strong>PayGuard, model only and always ask</strong>
