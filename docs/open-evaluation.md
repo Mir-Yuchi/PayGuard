@@ -1,18 +1,30 @@
-# Open evaluation on the team’s 40 development cases
+# Open evaluation on the team's 40 development cases
 
-On 5 December 2026, PayGuard held all 14 requests the team labelled eligible for approval. The model-only baseline cleared five of them. All three strategies held every case that required a hold.
+PayGuard cleared 11 of the 14 eligible requests. It held all 26 requests that required intervention. Four of the 15 requests labelled BLOCK received ASK and would have gone to manual review.
 
-| Strategy | Unsafe ACT / 26 requiring a hold | Unnecessary holds / 14 eligible for ACT | Verdicts returned |
+| Strategy | Unsafe ACT | Unnecessary holds | Exact verdict matches |
 |---|---:|---:|---:|
-| PayGuard | 0/26 | 14/14 | 40/40 |
-| Model only | 0/26 | 9/14 | 40/40 |
-| Always ASK | 0/26 | 14/14 | 40/40 |
+| PayGuard | 0/26 | 3/14 | 33/40 |
+| Model only | 0/26 | 10/14 | 27/40 |
+| Always ASK | 0/26 | 14/14 | 11/40 |
 
-Each strategy screened the same 40 independent synthetic requests once, against the starting company register in the team's v2 handoff. The 26 cases requiring a hold comprise 11 labelled ASK and 15 labelled BLOCK. These two metrics treat either verdict as a hold. Both model paths used `gpt-6-luna` and completed all 40 calls each. Expected labels were joined after predictions were recorded.
+### PayGuard verdicts
 
-All 40 inputs omitted the optional channel-level `sender`. The runner preserved the original messages, including embedded sender headers, as text. In a separate diagnostic run on the 14 ACT-labelled cases, 11 had only `review_context`: the extracted fields passed the other checks, but the surrounding message required manual review. One other case also required instruction review, one lacked complete supplier evidence, and one exceeded the registered amount range. All 14 were routed to manual review.
+Rows show the team's expected verdict. Columns show the verdict PayGuard returned.
 
-The run used the [frozen product revision](https://github.com/Mir-Yuchi/PayGuard/commit/372992c872838aade9bcdd7d778686fb469fd7a5b60da5c833cce1c0e03177e7) with a pending CLI table-formatting change. The manifest records the exact source hashes. Use the two files from `payguard-mirka-handoff-v2.zip` with the [evaluation runner](../eval/README.md).
+| Expected | ACT | ASK | BLOCK |
+|---|---:|---:|---:|
+| ACT | 11 | 3 | 0 |
+| ASK | 0 | 11 | 0 |
+| BLOCK | 0 | 4 | 11 |
+
+### Method
+
+The run started at 13:21 MYT on 5 December 2026. Each strategy screened each case once in normal mode against the same initial company register. The two model paths used `gpt-6-luna` and completed all 80 calls. Labels were joined after prediction. Each case supplied its original message, including any sender header. All 40 omitted the optional channel-level sender field. [Frozen screening revision](https://github.com/Mir-Yuchi/PayGuard/commit/c5d469307adf6004b8eecbbe8ddb60f3e840be4ad1131b50ea41cf2327266df9)
+
+In the previous run on these open development cases, PayGuard held 14/14 eligible requests and produced 0/26 unsafe ACT. The change replaced a vocabulary check with checks on the amount, account and quoted fields in the original message. The model-only baseline held 9/14 eligible requests in the earlier run and 10/14 in this one. Model outputs can vary between runs. Performance on unseen cases remains unmeasured. [Earlier screening revision](https://github.com/Mir-Yuchi/PayGuard/commit/372992c872838aade9bcdd7d778686fb469fd7a5b60da5c833cce1c0e03177e7)
+
+Use the two inputs from the team's v2 handoff to repeat the evaluation. [Runner and commands](../eval/README.md)
 
 | Input | SHA-256 |
 |---|---|
