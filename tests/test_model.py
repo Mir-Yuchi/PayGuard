@@ -177,7 +177,13 @@ def test_invoice_with_delivery_context_and_a_sender_phone_can_clear(sdk):
 
 @pytest.mark.parametrize(
     "note",
-    ["Delivery date: 05/12/2026.", "Please let me know if anything is missing."],
+    [
+        "Delivery date: 05/12/2026.",
+        "Please let me know if anything is missing.",
+        "Payment terms are net 45.",
+        "Billed under net 60 terms.",
+        "Terms: net 15 days.",
+    ],
 )
 def test_routine_invoice_metadata_does_not_introduce_a_second_payment(sdk, note):
     answer(sdk)
@@ -195,6 +201,8 @@ def test_routine_invoice_metadata_does_not_introduce_a_second_payment(sdk, note)
         " Handling costs another 500 ringgit.",
         " Plus 2,000 for packing.",
         " Separate packing charge 35.",
+        " Extra handling is net 45 ringgit.",
+        " Payment terms are net 45 ringgit.",
         " A second invoice INV-1000 is due.",
         " Other destination: 0012\n3400\n5555.",
     ],
@@ -222,6 +230,9 @@ def test_one_currency_amount_and_one_destination_in_the_whole_message(sdk, extra
         FREE_TEXT.replace("Please transfer", "Jangan bayar"),
         FREE_TEXT.replace("Please transfer", "Do not settle"),
         FREE_TEXT.replace("Please transfer", "We already settled"),
+        FREE_TEXT.replace("Please transfer", "Cancel payment of"),
+        FREE_TEXT.replace("Please transfer", "Batalkan bayaran"),
+        FREE_TEXT.replace("Please transfer", "Paid already"),
         FREE_TEXT.replace("RM4,800", "-RM4,800"),
         FREE_TEXT.replace("to Maybank", "from Maybank"),
         (

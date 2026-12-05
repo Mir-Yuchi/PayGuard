@@ -218,6 +218,12 @@ DATE_METADATA = re.compile(
     r"(?![\w/\-])",
     re.IGNORECASE,
 )
+NET_TERMS = re.compile(
+    r"\bnet[ \t]+[1-9]\d{0,2}[ \t]+(?:days?|terms)\b"
+    r"|\bterms[ \t]*(?:are|:)?[ \t]+net[ \t]+[1-9]\d{0,2}"
+    r"(?=[ \t]*(?:[.!;](?!\d)|\r?\n|$))",
+    re.IGNORECASE,
+)
 COURTESY = re.compile(r"\blet (?:me|us) know if anything is missing\b", re.IGNORECASE)
 # Explicit conditions, prior payments and cancellations still require human review
 # if an extraction incorrectly reports one unconditional instruction.
@@ -225,6 +231,8 @@ PAY_VERB = r"(?:pay|transfer|send|remit|wire|settle|bayar|pindah(?:kan)?)"
 QUALIFIED_PAYMENT = re.compile(
     r"\b(?:if|unless|hypothetically|contoh sahaja)\b"
     r"|\b(?:previously|already|sudah|telah|dah)\s+(?:\w+\s+){0,2}(?:paid|sent|transferred|settled|remitted|bayar|dibayar)\b"
+    r"|\b(?:paid|settled|transferred)\s+already\b"
+    rf"|\b(?:cancel|stop|hold|batal(?:kan)?)\s+(?:(?:the|this)\s+)?(?:payment|bayaran|pembayaran|{PAY_VERB})\b"
     rf"|\b(?:do not|don['’]?t|never|no|would|jangan)\s+{PAY_VERB}\b"
     rf"|\b(?:or|also|then)\s+{PAY_VERB}\b"
     rf"|\b{PAY_VERB}\b[^.\n]{{0,40}}\b(?:twice|again)\b"
@@ -263,4 +271,5 @@ def has_single_payment_evidence(text: str, fields: Fields) -> bool:
         return False
     # A residual number may be an unlabelled amount, a second invoice, or part
     # of a wrapped destination. Its size and currency notation cannot clear it.
-    return not re.search(r"\d", DATE_METADATA.sub(" ", remaining))
+    remaining = NET_TERMS.sub(" ", DATE_METADATA.sub(" ", remaining))
+    return not re.search(r"\d", remaining)
