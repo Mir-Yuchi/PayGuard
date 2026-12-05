@@ -103,7 +103,12 @@ try {
   backend = spawn("uv", ["run", "--locked", ...localEnv, "uvicorn", "payguard.main:app",
     "--host", "127.0.0.1", "--port", "0", "--no-use-colors"], {
     cwd: root,
-    env: { ...process.env, PAYGUARD_WORKSPACE: workspace, PAYGUARD_REGISTER: registerPath },
+    env: {
+      ...process.env,
+      PAYGUARD_DEMO: "1",
+      PAYGUARD_WORKSPACE: workspace,
+      PAYGUARD_REGISTER: registerPath,
+    },
     stdio: ["ignore", "inherit", "pipe"],
   });
   exited = new Promise(resolve => {

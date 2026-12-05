@@ -9,6 +9,8 @@ npm run demo:reset --prefix web
 
 Open the printed URL. The launcher starts a separate local API and a Vite
 server, starting at port 5174, with a fresh payment queue and normal routing.
+It sets `PAYGUARD_DEMO=1` for this API process to enable mock replies and the
+simulated outage.
 It submits the owner impersonation (RM95,000), Meranti's changed account
 ending in 7847 (RM4,800), and Kinta's verified account (RM12,400) through
 the payment API. The shared workspace and earlier demo runs remain in
