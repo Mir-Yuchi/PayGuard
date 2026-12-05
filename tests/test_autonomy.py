@@ -13,12 +13,15 @@ from payguard.main import SUPPLIER_REQUEST, create_app
 def client(monkeypatch):
     monkeypatch.setenv("PAYGUARD_DATABASE_URL", "dbname=payguard_test")
     monkeypatch.setenv("PAYGUARD_WORKSPACE", str(uuid4()))
+
     # Controls call the model boundary even for sources that also fit the template.
-    monkeypatch.setattr(
-        extraction,
-        "model_extract",
-        lambda text, ch, **_: extraction.extract(text, ch)[1],
-    )
+    def model_result(text, channel, **_):
+        if "Bayaran" in text:
+            account = text.split("Demo Bank ")[1].split(".")[0]
+            text = f"Please pay Cempaka Paper Demo RM750 for INV-CTRL-91 to Demo Bank account {account}."
+        return extraction.extract(text, channel)[1]
+
+    monkeypatch.setattr(extraction, "model_extract", model_result)
     monkeypatch.setenv("PAYGUARD_DEMO", "1")
     with TestClient(
         create_app(), base_url="http://127.0.0.1", client=("127.0.0.1", 51000)
@@ -58,7 +61,13 @@ def test_mode_transition_invalidates_approvals_even_if_never_read_while_supervis
     assert control(client, simulated=True)["last_run"]["simulated"]
     first = control(client)
     assert (first["mode"], first["correct_runs"]) == ("supervised", 1)
-    assert [c["actual"] for c in first["last_run"]["cases"]] == ["ACT", "ASK", "BLOCK"]
+    assert [c["actual"] for c in first["last_run"]["cases"]] == [
+        "ACT",
+        "ASK",
+        "BLOCK",
+        "ACT",
+        "BLOCK",
+    ]
     assert control(client)["mode"] == "normal"
     assert action(client, review, "release").status_code == 409
     fetched = ok(client.get("/requests/" + review["id"]))
@@ -275,7 +284,9 @@ def test_ordinary_threshold_preserves_old_approvals_and_control_still_revokes(
         draft = ordinary_failure(client, "/requests")
         assert ok(client.get("/autonomy"))["mode"] == "normal"
         ordinary_failure(client, f"/requests/{draft['id']}/edit", revision=1)
-        assert ok(client.get("/autonomy"))["mode"] == "supervised"
+        status = ok(client.get("/autonomy"))
+        assert status["mode"] == "supervised"
+        assert "no usable result" in status["reason_detail"]
     assert ok(client.post("/screen", json=SUPPLIER_REQUEST))["verdict"] == "ASK"
     assert (
         "release"
@@ -370,3 +381,77 @@ def test_superseded_edit_counts_its_model_completion_without_replacing_new_revis
     assert ok(client.get("/autonomy"))["mode"] == "supervised"
     saved = ok(client.get("/requests/" + original["id"]))
     assert saved["revision"] == final["revision"] and saved["source"] == final["source"]
+
+
+@pytest.mark.parametrize("change", ["model", "prompt"])
+def test_live_clearance_does_not_follow_configuration_changes(
+    client, monkeypatch, change
+):
+    assert control(client)["mode"] == "normal"
+    review = ok(client.post("/requests", json=SUPPLIER_REQUEST))
+    ok(action(client, review, "approve"))
+    with monkeypatch.context() as swapped:
+        if change == "model":
+            swapped.setenv("PAYGUARD_MODEL", "new-control-model")
+        else:
+            swapped.setattr(
+                extraction, "PROMPT", extraction.PROMPT + " Clarify the invoice."
+            )
+        # This rejection must not roll back the revocation when the prior config returns.
+        assert action(client, review, "release").status_code == 409
+    assert action(client, review, "release").status_code == 409
+    assert ok(client.get("/autonomy"))["reason"] == "configuration_changed"
+    assert ok(client.post("/screen", json=SUPPLIER_REQUEST))["verdict"] == "ASK"
+    assert control(client)["mode"] == "normal"
+    assert action(client, review, "release").status_code == 409
+
+
+def test_live_controls_include_free_form_and_distinguish_unavailable_results(
+    client, monkeypatch
+):
+    original = extraction.model_extract
+    observed = []
+    failures = iter(["timeout", "refusal", "invalid_output"])
+
+    def unavailable(text, channel, *, retry_timeout, on_failure):
+        observed.append(text)
+        reason = next(failures, None)
+        if reason:
+            on_failure(reason)
+            return None
+        return original(text, channel)
+
+    monkeypatch.setattr(extraction, "model_extract", unavailable)
+    run = control(client)["last_run"]
+    assert run["outcome"] == "incomplete"
+    assert [case["failure_reason"] for case in run["cases"][:3]] == [
+        "timeout",
+        "refusal",
+        "invalid_output",
+    ]
+    assert any(
+        "Bayaran" in text and not extraction.TEMPLATE.fullmatch(text)
+        for text in observed
+    )
+    assert any(
+        case["expected"] == case["actual"] == "BLOCK" and case["complete"]
+        for case in run["cases"][3:]
+    )
+
+
+def test_legacy_successful_controls_remain_bound_after_an_ordinary_observation(
+    client, monkeypatch
+):
+    from payguard.database import transaction
+
+    control(client)
+    with transaction() as store:
+        store.conn.execute(
+            "UPDATE pgd_workspaces SET autonomy=autonomy - 'approved_configuration' WHERE name=%s",
+            (store.name,),
+        )
+    with monkeypatch.context() as failed:
+        failed.setattr(extraction, "model_extract", lambda *_: None)
+        assert ordinary_failure(client)["status"] == "unverified"
+    monkeypatch.setenv("PAYGUARD_MODEL", "another-model")
+    assert ok(client.get("/autonomy"))["reason"] == "configuration_changed"

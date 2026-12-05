@@ -2,6 +2,7 @@ import logging
 import os
 import re
 import unicodedata
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Literal
 
@@ -83,7 +84,11 @@ def amount_sen(raw: str) -> int | None:
 
 
 def model_extract(
-    text: str, channel: str, *, retry_timeout: bool = True
+    text: str,
+    channel: str,
+    *,
+    retry_timeout: bool = True,
+    on_failure: Callable[[str], None] | None = None,
 ) -> Extraction | None:
     text = normalize_text(text)
     model = os.getenv("PAYGUARD_MODEL", "gpt-6-luna")
@@ -135,6 +140,8 @@ def model_extract(
         model,
         status,
     )
+    if on_failure is not None:
+        on_failure(category)
     return None
 
 

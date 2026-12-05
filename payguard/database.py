@@ -260,6 +260,8 @@ def database_dsn():
 
 @contextmanager
 def transaction():
+    from .autonomy import ensure_active_configuration
+
     dsn = database_dsn()
     name = os.getenv("PAYGUARD_WORKSPACE", "demo")
     try:
@@ -283,6 +285,16 @@ def transaction():
             store = Store(
                 conn, name, Register.model_validate(row["registry"]), row["autonomy"]
             )
+            if ensure_active_configuration(store):
+                # A rejected payment must not roll back revocation of earlier approvals.
+                conn.commit()
+                row = conn.execute(lock, (name,)).fetchone()
+                store = Store(
+                    conn,
+                    name,
+                    Register.model_validate(row["registry"]),
+                    row["autonomy"],
+                )
             if "denied_payees" not in row["registry"]:
                 store.restore_owner_denials()
             yield store

@@ -204,6 +204,13 @@ def comparison_basis(store, result):
     ]
 
 
+def active_verification_id(store, result):
+    # Supervision changes the human approval steps, not the verified destination.
+    if result.supplier and (result.verdict == "ACT" or comparison_basis(store, result)):
+        return result.supplier.verification_id
+    return None
+
+
 def eligible(store, record, result):
     basis = comparison_basis(store, result)
     return result.verdict == "ACT" or (
@@ -422,21 +429,22 @@ def view(store, record, row=None):
         and start_challenge(store, record, result)
     ):
         store.save(record, "verification_requested")
+    verification_id = active_verification_id(store, result)
     reused = (
         record.state in {"screened", "approved"}
-        and result.verdict == "ACT"
+        and verification_id
         and record.challenge
         and record.challenge.status in {"pending", "expired"}
         and competing_supplier_confirmation(store, record, result)
     )
-    if reused and record.challenge.reused_by != result.supplier.verification_id:
+    if reused and record.challenge.reused_by != verification_id:
         # Hide the settled task from the clerk. Its original recipient can
         # still dispute the destination before expiry or closure.
-        record.challenge.reused_by = result.supplier.verification_id
+        record.challenge.reused_by = verification_id
         store.save(
             record,
             "verification_reused",
-            reused_verification_id=result.supplier.verification_id,
+            reused_verification_id=verification_id,
         )
     actions = []
     if record.state in {"screened", "approved"}:
@@ -494,11 +502,7 @@ def finish_check(request_id, revision, source):
             store.save(
                 record,
                 "screened",
-                reused_verification_id=(
-                    result.supplier.verification_id
-                    if result.verdict == "ACT" and result.supplier
-                    else None
-                ),
+                reused_verification_id=active_verification_id(store, result),
             )
             return view(store, record)
     # A stale response still observed one model result. Commit that observation

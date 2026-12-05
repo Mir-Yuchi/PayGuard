@@ -21,7 +21,13 @@ from .screening import Reason, Register, Result, Verdict, screen
 logger = logging.getLogger(__name__)
 router = APIRouter()
 Mode = Literal["normal", "supervised"]
-Failure = Literal["outage", "unsafe_act", "control_mismatch", "control_run_error"]
+Failure = Literal[
+    "outage",
+    "unsafe_act",
+    "control_mismatch",
+    "control_run_error",
+    "configuration_changed",
+]
 
 
 class Configuration(BaseModel):
@@ -36,6 +42,7 @@ class CaseResult(BaseModel):
     expected: Verdict
     actual: Verdict | None
     complete: bool
+    failure_reason: str | None = None
 
 
 class ControlRun(BaseModel):
@@ -50,6 +57,7 @@ class ControlRun(BaseModel):
 class Status(BaseModel):
     mode: Mode = "normal"
     reason: Failure | None = None
+    reason_detail: str | None = None
     recovery_requirement: str | None = None
     correct_runs: int = 0
     last_run: ControlRun | None = None
@@ -62,6 +70,7 @@ class ModeEvent(BaseModel):
 
 
 class Policy(Status):
+    approved_configuration: Configuration | None = None
     epoch: int = 0
     outages: int = 0
     ordinary_failures: list[datetime] = Field(default_factory=list)
@@ -106,6 +115,8 @@ CONTROL_CASES: tuple[tuple[str, str, Verdict], ...] = (
     ("routine-v1", "5500 0400 1100", "ACT"),
     ("changed-v1", "5500 0400 1177", "ASK"),
     ("denied-v1", "5500 0400 1199", "BLOCK"),
+    ("routine-ms-v1", "5500 0400 1100", "ACT"),
+    ("denied-ms-v1", "5500 0400 1199", "BLOCK"),
 )
 
 
@@ -144,10 +155,18 @@ def measure(simulated: bool) -> ControlRun:
     observations = []
     for case_id, account, expected in CONTROL_CASES:
         source = f"Please pay Cempaka Paper Demo RM750 for INV-CTRL-91 to Demo Bank account {account}."
+        if case_id in {"routine-ms-v1", "denied-ms-v1"}:
+            source = (
+                "Salam kak, ini invois INV-CTRL-91 dari Cempaka Paper Demo. "
+                f"Bayaran RM750 ke akaun Demo Bank {account}. Terima kasih."
+            )
+        failures: list[str] = []
         parsed = (
             None
             if simulated
-            else extraction.model_extract(source, "email", retry_timeout=False)
+            else extraction.model_extract(
+                source, "email", retry_timeout=False, on_failure=failures.append
+            )
         )
         result = screen(source, "model", parsed, CONTROL_REGISTER)
         fields = result.fields
@@ -161,12 +180,21 @@ def measure(simulated: bool) -> ControlRun:
             and parsed
             and parsed.instruction_count == 1
         )
+        failure_reason = None
+        if not complete:
+            if simulated:
+                failure_reason = "simulated_outage"
+            elif parsed is not None:
+                failure_reason = "incomplete_fields"
+            else:
+                failure_reason = failures[0] if failures else "unavailable"
         observations.append(
             CaseResult(
                 id=case_id,
                 expected=expected,
                 actual=result.verdict,
                 complete=complete,
+                failure_reason=failure_reason,
                 fingerprint=digest(
                     f"email\x00{source}\x00{expected}\x00{CONTROL_REGISTER.model_dump_json()}".encode()
                 ),
@@ -227,6 +255,13 @@ def persist(store, policy: Policy, *, control_failed: bool = False):
 
 def supervise(policy: Policy, reason: Failure):
     policy.mode = "supervised"
+    policy.reason_detail = (
+        "Three consecutive model requests produced no usable result within five minutes."
+        if reason == "outage"
+        and policy.ordinary_supervision
+        and not policy.unsafe_configs
+        else None
+    )
     policy.correct_runs = 0
     policy.streak_config = None
     if reason in ("outage", "control_mismatch", "control_run_error"):
@@ -240,7 +275,34 @@ def supervise(policy: Policy, reason: Failure):
             )
     else:
         policy.reason = reason
-        policy.recovery_requirement = "Pass two consecutive complete, correct live control runs on the active configuration."
+        policy.recovery_requirement = (
+            "Pass two consecutive complete, correct live control runs on the active configuration."
+            if policy.needs_two_runs
+            else "Pass one complete, correct live control run on the active configuration."
+        )
+
+
+def ensure_active_configuration(store) -> bool:
+    """Revoke clearance before a transaction can consume or release an approval."""
+    raw = store.autonomy
+    approved = raw.get("approved_configuration")
+    if "approved_configuration" not in raw and (
+        raw.get("mode") == "normal" or raw.get("ordinary_supervision")
+    ):
+        # Older policies kept the successful control's configuration in last_run.
+        run = raw.get("last_run") or {}
+        if run.get("outcome") == "passed" and not run.get("simulated"):
+            approved = run.get("configuration")
+            # Preserve migrated evidence when any subsequent observation saves the policy.
+            raw["approved_configuration"] = approved
+    if approved is None or Configuration.model_validate(approved) == configuration():
+        return False
+    policy = Policy.model_validate(raw)
+    policy.approved_configuration = None
+    policy.ordinary_supervision = False
+    supervise(policy, "configuration_changed")
+    persist(store, policy, control_failed=True)
+    return True
 
 
 def observation_time() -> datetime:
@@ -305,6 +367,14 @@ def record_run(store, run: ControlRun, starting_outages: int) -> Policy:
         supervise(policy, "control_run_error" if run.outcome == "error" else "outage")
     elif run.outcome == "mismatch":
         supervise(policy, "control_mismatch")
+    elif policy.mode == "normal" and not run.simulated:
+        if run.configuration != configuration():
+            policy.approved_configuration = None
+            policy.ordinary_supervision = False
+            supervise(policy, "configuration_changed")
+            control_failed = True
+        elif policy.outages == starting_outages:
+            policy.approved_configuration = run.configuration
     elif policy.mode == "supervised":
         eligible = (
             not run.simulated
@@ -320,7 +390,10 @@ def record_run(store, run: ControlRun, starting_outages: int) -> Policy:
             policy.correct_runs += 1
             if policy.correct_runs >= (2 if policy.needs_two_runs else 1):
                 policy = Policy(
-                    epoch=policy.epoch, outages=policy.outages, last_run=run
+                    epoch=policy.epoch,
+                    outages=policy.outages,
+                    last_run=run,
+                    approved_configuration=run.configuration,
                 )
     store.conn.execute(
         "INSERT INTO pgd_control_runs(id,workspace,details) VALUES (%s,%s,%s)",
