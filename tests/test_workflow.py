@@ -413,3 +413,28 @@ def test_saved_second_meranti_invoice_reuses_first_confirmed_reply_once(api):
         assert refreshed["challenge"] is None
     assert action(api, second, "mock-reply", **obsolete_reply).status_code == 409
     assert ok(api.get("/requests/" + first["id"]))["verification_reuse_count"] == 1
+
+
+def test_queue_and_receipt_expose_the_persisted_timestamps(api):
+    from datetime import datetime
+
+    created = create(api)
+    assert created["released_at"] is None
+    approved = ok(action(api, created, "approve"))
+    released = ok(action(api, approved, "release"))
+    retried = ok(action(api, released, "release"))
+    queued = next(
+        row
+        for row in ok(api.get("/requests?pending=false"))
+        if row["id"] == created["id"]
+    )
+    with psycopg.connect(TEST_DATABASE) as conn:
+        first, paid = conn.execute(
+            """SELECT r.created_at, e.created_at FROM pgd_reviews r JOIN pgd_events e
+               ON e.review_id=r.id AND e.event='released' WHERE r.id=%s""",
+            (created["id"],),
+        ).fetchone()
+    for row in (released, retried, queued, ok(api.get("/requests/" + created["id"]))):
+        assert datetime.fromisoformat(row["created_at"]) == first
+        assert datetime.fromisoformat(row["released_at"]) == paid
+    assert created["created_at"] == approved["created_at"] == released["created_at"]

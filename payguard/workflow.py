@@ -83,6 +83,8 @@ class Record(BaseModel):
 
 
 class Review(BaseModel):
+    created_at: datetime
+    released_at: datetime | None
     id: UUID
     revision: int
     source: Request
@@ -285,7 +287,7 @@ def start_challenge(store, record, result, correction=False):
     return False
 
 
-def view(store, record):
+def view(store, record, row=None):
     result = current_result(store, record)
     if record.state == "approved" and (
         record.approval_basis != destination_basis(result)
@@ -335,7 +337,11 @@ def view(store, record):
             actions.append("release" if record.state == "approved" else "approve")
         elif comparison_basis(store, result):
             actions.append("manual_compare")
+    if row is None:
+        row = store.review_rows(review_id=record.id).fetchone()
     return Review(
+        created_at=row["created_at"].astimezone(UTC),
+        released_at=row["released_at"].astimezone(UTC) if row["released_at"] else None,
         **record.model_dump(
             exclude={
                 "method",
@@ -402,14 +408,9 @@ def create_request(source: Request):
 @router.get("/requests", response_model=list[Review])
 def list_requests(pending: bool = True):
     with transaction() as store:
-        rows = store.conn.execute(
-            "SELECT content FROM pgd_reviews WHERE workspace=%s ORDER BY created_at DESC",
-            (store.name,),
-        )
         return [
-            view(store, Record.model_validate(row["content"]))
-            for row in rows
-            if not pending or row["content"]["state"] in {"screened", "approved"}
+            view(store, Record.model_validate(row["content"]), row)
+            for row in store.review_rows(pending=pending)
         ]
 
 

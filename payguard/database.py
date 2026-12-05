@@ -52,8 +52,22 @@ def initialize(dsn: str):
                 created_at timestamptz NOT NULL DEFAULT now()
             )""")
         conn.execute("""
+            CREATE INDEX IF NOT EXISTS pgd_release_time ON pgd_events(review_id, id)
+            WHERE event='released'""")
+        conn.execute("""
             CREATE INDEX IF NOT EXISTS pgd_revision_intake ON pgd_events(review_id, revision, created_at)
             WHERE event IN ('created', 'edited')""")
+
+
+# Existing reviews get their original timestamps directly from the ledger.
+REVIEW_ROWS = """
+    SELECT r.content, r.created_at, (
+        SELECT e.created_at FROM pgd_events e
+        WHERE r.content->>'state'='released' AND e.review_id=r.id AND e.event='released'
+        ORDER BY e.id LIMIT 1
+    ) AS released_at
+    FROM pgd_reviews r WHERE r.workspace=%s
+"""
 
 
 class Store:
@@ -102,6 +116,17 @@ class Store:
         self.conn.execute(
             "UPDATE pgd_workspaces SET registry=%s WHERE name=%s",
             (Jsonb(self.register.model_dump(mode="json")), self.name),
+        )
+
+    def review_rows(self, *, review_id=None, pending=False):
+        if review_id is not None:
+            return self.conn.execute(
+                REVIEW_ROWS + " AND r.id=%s", (self.name, review_id)
+            )
+        return self.conn.execute(
+            REVIEW_ROWS
+            + " AND (NOT %s OR r.content->>'state' IN ('screened','approved')) ORDER BY r.created_at DESC",
+            (self.name, pending),
         )
 
     def get(self, review_id):
