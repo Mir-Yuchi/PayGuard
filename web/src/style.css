@@ -945,6 +945,11 @@ textarea { min-height: 150px; resize: vertical; line-height: 1.6; }
 .recipient .recipient-value { font-size: 28px; font-weight: 750; }
 .recipient .digit.is-changed { padding-inline: 2px; border-radius: 3px; background: var(--state-checking); color: var(--ink-on-light); }
 @media (max-width: 760px) {
+  .account-comparison { margin-top: 12px; }
+  .account-comparison .acct-compare { margin-top: 8px; }
+  .account-comparison .acct-row { padding-block: 7px; }
+  .verdict-status { margin-top: 10px; }
+  .recipient-address { display: block; font-size: .8em; }
   .recipient .scope { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .recipient .scope dd + dt { margin-top: 8px; }
   .recipient .decisions { margin-top: 16px; }

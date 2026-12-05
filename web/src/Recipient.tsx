@@ -11,7 +11,7 @@ export function Recipient({ review, inbox, busy, onReply, onReturn }: {
   const role = challenge.role === "supplier" ? "Supplier" : "Owner";
   return <article className="recipient">
     <header className="recipient-header">
-      <h1>Email from PayGuard to {inbox.contact}</h1>
+      <h1>Email from PayGuard to <span className="recipient-address">{inbox.contact}</span></h1>
       <button className="link" disabled={busy} onClick={onReturn}>Back to bookkeeper</button>
     </header>
     <div className="mail">
