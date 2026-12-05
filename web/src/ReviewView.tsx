@@ -4,7 +4,7 @@ import type { Action, Review, Source } from "./api";
 import { Icon } from "./Icons";
 import { canCompare, comparison, destination, explanation, status, tone } from "./payment";
 import type { Finding, Tone } from "./payment";
-import { AccountFacts, IdentityFacts } from "./PaymentFacts";
+import { AccountFacts } from "./PaymentFacts";
 import { SourceThread } from "./SourceThread";
 
 const mark = { blocked: "cross", checking: "hold", ready: "check", neutral: "hold" } as const;
@@ -79,7 +79,6 @@ export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh,
   const state = tone(review);
   const changed = result.reasons.some(r => r.code === "destination_changed" || r.code === "denied_destination");
   const denied = result.reasons.find(r => r.code === "denied_destination");
-  const impersonation = result.reasons.some(r => r.code === "possible_impersonation");
   const supervised = result.reasons.some(r => r.code === "supervised_mode");
   const name = result.fields?.supplier || result.supplier?.name;
   return <>
@@ -129,7 +128,6 @@ export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh,
           <h3>{review.state === "approved" ? "Approved under supervision" : "Manual comparison recorded"}</h3>
           <p>{name} · {destination(result.fields?.bank, result.fields?.account, true)} · {amount(review)}</p>
           <p>Revision {review.revision}</p></section>}
-        {impersonation && <IdentityFacts review={review}/>}
         {denied && <section className="workflow-panel"><h3>Denied destination record</h3><p>{result.supplier?.name} · {destination(result.fields?.bank, result.fields?.account, true)}</p><p>{denied.detail}</p></section>}
         {escalation && <section className="workflow-panel"><h3>{claim?.name || "Independent escalation contact"}</h3>
           <p>{[claim?.phone, claim?.email].filter(Boolean).join(" · ") || "Use the independent contact in your company directory."}</p></section>}

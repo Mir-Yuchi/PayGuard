@@ -22,11 +22,3 @@ export function AccountFacts({ review, account = review.result.fields?.account }
     <Fact label="Company record"><Ending account={saved} compare={account}/></Fact>
   </dl>;
 }
-
-export function IdentityFacts({ review }: { review: Review }) {
-  return <section className="identity-facts"><h3>Possible owner impersonation</h3><dl className="facts">
-    <Fact label="Requested amount">{amount(review) || "Unavailable"}</Fact>
-    <Fact label="Claimed identity">{review.result.sender.claimed_staff?.name || "Unverified"}</Fact>
-    <Fact label="Payee">{review.result.fields?.supplier || "Unverified"}</Fact>
-  </dl></section>;
-}

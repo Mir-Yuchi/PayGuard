@@ -870,8 +870,8 @@ textarea { min-height: 150px; resize: vertical; line-height: 1.6; }
 .fact .digit { padding-inline: 1px; box-shadow: inset 0 0 0 1px var(--ink-3); }
 .fact .digit.is-changed { color: var(--ink-on-light); background: var(--state-checking); box-shadow: none; }
 .ending { white-space: normal; }
-.account-comparison, .identity-facts, .draft-preview { margin-top: 20px; }
-.account-comparison h3, .identity-facts h3, .draft-preview h3 { font-size: 16px; }
+.account-comparison, .draft-preview { margin-top: 20px; }
+.account-comparison h3, .draft-preview h3 { font-size: 16px; }
 .message-fields { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 12px 4px 0; font-size: 13px; }
 .message-fields dt { color: var(--ink-3); }
 .message-fields dd { overflow-wrap: anywhere; }

@@ -40,20 +40,20 @@ export function ControlRoom({ mode, busy, running, history, onRun, onRefresh, on
     <header className="reports-head"><p className="case-line"><span>Control room · Mock workspace</span>{mode && <span className="mode-label">{held ? "Supervised" : "Normal"}</span>}</p><h1>{title}</h1>
       <p className="reports-sub">{running ? "Checking the control cases." : held ? reason : mode ? "Eligible payments can reach ACT. A bookkeeper approves each release." : "Refresh to read the current mode."}</p></header>
     <dl className="facts control-facts"><div className="fact"><dt>Automatic ceiling</dt><dd>{running ? "Checking…" : mode ? held ? "ASK" : "ACT" : "Unavailable"}</dd></div>
-      <div className="fact"><dt>Expected verdict</dt><dd>{test?.expected || "No run"}</dd></div>
-      <div className="fact"><dt>Rule verdict</dt><dd>{running ? "Checking…" : test?.actual || (run ? "No verdict" : "No run")}</dd></div></dl>
+      <div className="fact"><dt>Expected verdict</dt><dd>{test?.expected || "—"}</dd></div>
+      <div className="fact"><dt>Rule verdict</dt><dd>{running ? "Checking…" : test?.actual || (run ? "No verdict" : "—")}</dd></div></dl>
     <div className="control-grid"><section className="workflow-panel"><h2>Control check</h2>
       {run ? <><p>{run.simulated ? "Simulated" : "Live"} · {run.outcome.replaceAll("_", " ")} · {time(run.finished_at)}</p>
         <table><thead><tr><th>Case</th><th>Expected</th><th>Actual</th></tr></thead><tbody>{run.cases.map(c =>
           <tr key={c.id}><th scope="row">{controlNames[c.id] || c.id}</th><td>{c.expected}</td><td>{c.actual || "No verdict"}</td></tr>)}</tbody></table>
         <details className="details"><summary>Run configuration</summary>
           <p>Model {run.configuration.model}</p><p>Prompt {run.configuration.prompt}</p><p>Rules {run.configuration.rules}</p></details>
-      </> : <p>{mode ? "No control run recorded" : "Control history unavailable"}</p>}
+      </> : <p>{running ? "Waiting for control verdicts." : mode ? "Run controls to see the result" : "Control history unavailable"}</p>}
       {held && <div className="recovery"><h3>Automatic ACT suspended</h3><p>{mode.recovery_requirement}</p>
         <p>Consecutive correct runs: {mode.correct_runs}</p>
         {onHeld && <button className="primary" disabled={busy} onClick={onHeld}>Review held request</button>}</div>}
       <aside className="demo-panel"><p className="demo-head"><span className="demo-tag">Demo only</span><strong>{running ? "Checking the fixture" : "Simulated fault experiment"}</strong></p>
-        <p className="demo-hint">{running ? "Waiting for control verdicts." : "The fault fixture simulates an outage in this workspace."}</p>
+        {!running && <p className="demo-hint">The fault fixture simulates an outage in this workspace.</p>}
         <div className="demo-actions"><button className="btn-demo" disabled={busy} onClick={() => onRun(true)}>Run fault fixture</button>
           <button className="btn-demo" disabled={busy} onClick={() => onRun(false)}>{held ? "Test corrected build" : "Run live controls"}</button></div></aside>
     </section>
