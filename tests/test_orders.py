@@ -62,18 +62,30 @@ def test_paid_invoice_screening(
 
 
 @pytest.mark.parametrize(
-    ("account", "status", "verdict", "code"),
+    ("account", "order_changes", "verdict", "code"),
     [
-        ("0012 3400 7841", "open", "ACT", "checks_passed"),
-        ("0012 3400 7841", "paid", "ASK", "unusual_amount"),
-        ("0012 3400 7847", "open", "ASK", "destination_changed"),
+        ("0012 3400 7841", {}, "ACT", "checks_passed"),
+        ("0012 3400 7841", {"supplier_id": "SUP-02"}, "ASK", "unusual_amount"),
+        ("0012 3400 7841", {"status": "paid"}, "ASK", "unusual_amount"),
+        ("0012 3400 7841", {"amount": "48000.18"}, "ASK", "unusual_amount"),
+        ("0012 3400 7847", {}, "ASK", "destination_changed"),
     ],
 )
 def test_order_only_resolves_amount_hold(
-    monkeypatch, tmp_path, account, status, verdict, code
+    monkeypatch, tmp_path, account, order_changes, verdict, code
 ):
     register = json.loads(REGISTER.read_text())
-    register["approved_orders"] = [ORDER | {"status": status}]
+    register["suppliers"].append(
+        {
+            "id": "SUP-02",
+            "name": "Pandan Print Studio",
+            "bank": "Demo Bank",
+            "account": "0000 1234 4567",
+            "amount_min": 100,
+            "amount_max": 5000,
+        }
+    )
+    register["approved_orders"] = [ORDER | order_changes]
     path = tmp_path / "company.json"
     path.write_text(json.dumps(register))
     monkeypatch.setenv("PAYGUARD_REGISTER", str(path))
@@ -94,6 +106,7 @@ def test_order_only_resolves_amount_hold(
     assert response.status_code == 200
     result = response.json()
     assert (result["method"], result["verdict"]) == ("model", verdict)
+    assert result["fields"]["order_ref"] == ORDER_REF
     assert code in [hit["code"] for hit in result["reasons"]]
 
 

@@ -10,6 +10,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from payguard import extraction
 from payguard.main import app
 
 TEST_DATABASE = "dbname=payguard_test"
@@ -146,6 +147,34 @@ def test_two_approved_requests_cannot_release_the_same_invoice_twice(api):
         check=True,
     )
     assert restarted.stdout.strip() == released["receipt_id"]
+
+
+def test_released_purchase_order_cannot_fund_a_different_invoice(api, monkeypatch):
+    order_ref = "PO-2026-0113"
+    approvals = []
+    for invoice in ("INV-1180", "INV-1181"):
+        fields = extraction.Fields(
+            supplier=SUPPLIER,
+            bank="Maybank",
+            account=SAVED,
+            amount="RM48,000",
+            invoice=invoice,
+            order_ref=order_ref,
+        )
+        parsed = extraction.Extraction(fields=fields, instruction_count=1, concerns=[])
+        monkeypatch.setattr(extraction, "model_extract", lambda *_, reply=parsed: reply)
+        request = source(invoice=invoice, amount="48,000")
+        request["text"] += f" PO {order_ref}."
+        review = ok(api.post("/requests", json=request))
+        assert review["result"]["verdict"] == "ACT"
+        approvals.append(ok(action(api, review, "approve")))
+
+    first, second = approvals
+    assert ok(action(api, first, "release"))["state"] == "released"
+    assert action(api, second, "release").status_code == 409
+    result = ok(api.get("/requests/" + second["id"]))["result"]
+    assert result["verdict"] == "ASK"
+    assert "unusual_amount" in {reason["code"] for reason in result["reasons"]}
 
 
 def test_wrong_code_cannot_change_destination_and_denial_persists(api):
