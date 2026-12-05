@@ -6,14 +6,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from payguard import extraction
-from payguard.main import app
+from payguard.main import create_app
 
 
 @pytest.fixture
 def api(monkeypatch):
     monkeypatch.setenv("PAYGUARD_WORKSPACE", str(uuid4()))
     monkeypatch.setenv("PAYGUARD_DATABASE_URL", "dbname=payguard_test")
-    with TestClient(app) as client:
+    monkeypatch.setenv("PAYGUARD_DEMO", "1")
+    with TestClient(create_app(), base_url="http://127.0.0.1") as client:
         yield client
 
 

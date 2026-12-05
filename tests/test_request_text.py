@@ -45,7 +45,7 @@ def test_unicode_validation_reply_omits_input_and_dynamic_error_locations(kind):
 
 
 def test_regular_validation_keeps_standard_field_information():
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         response = client.post("/screen", json={"channel": "sms"})
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["body", "text"]
@@ -61,7 +61,7 @@ def test_valid_unicode_survives_screen_create_edit_and_reload(monkeypatch):
         "text": SUPPLIER_REQUEST["text"] + "\n谢谢 🙏",
         "sender": "Ame\u0301lie 📬",
     }
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         assert (
             client.post("/screen", json=source).raise_for_status().json()["verdict"]
             == "ACT"

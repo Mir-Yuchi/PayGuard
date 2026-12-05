@@ -8,7 +8,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 import psycopg
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -287,7 +287,10 @@ def autonomy_status():
 
 
 @router.post("/autonomy/control-run", response_model=Status)
-def run_controls(command: RunCommand | None = None):
+def run_controls(request: Request, command: RunCommand | None = None):
+    simulated = bool(command and command.simulate_outage)
+    if simulated and not request.app.state.demo:
+        raise HTTPException(403, "Outage simulation requires demo mode")
     # Serialize controls separately so model calls never block clerk actions.
     with transaction() as store:
         starting_outages = store.autonomy.get("outages", 0)
@@ -299,6 +302,6 @@ def run_controls(command: RunCommand | None = None):
         ).fetchone()
         if not acquired:
             raise HTTPException(409, "A control run is already in progress")
-        run = measure(command.simulate_outage if command else False)
+        run = measure(simulated)
         with transaction() as store:
             return record_run(store, run, starting_outages)

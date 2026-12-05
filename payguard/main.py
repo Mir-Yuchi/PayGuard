@@ -1,10 +1,12 @@
+import os
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import Body, Depends, FastAPI, HTTPException
+from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .autonomy import apply_mode, observe_outage
 from .autonomy import router as autonomy_router
@@ -12,6 +14,7 @@ from .database import transaction
 from .extraction import extract
 from .request import Request
 from .screening import Result, apply_split, screen
+from .workflow import demo_router
 from .workflow import router as workflow_router
 
 EXAMPLE = "Please pay Meranti Office Supply RM4,800 for INV-1048 to Maybank account 0012 3400 7841."
@@ -37,13 +40,9 @@ REQUEST_EXAMPLES = {
 }
 
 
-app = FastAPI(
-    title="PayGuard",
-    description="Screen a synthetic payment instruction before human approval.",
-)
+screen_router = APIRouter()
 
 
-@app.exception_handler(RequestValidationError)
 async def request_validation_error(request, exc: RequestValidationError):
     if not any(
         error["type"] in {"string_unicode", "string_nul"} for error in exc.errors()
@@ -84,7 +83,7 @@ def screening_backend():
     return screen_in_workspace
 
 
-@app.post("/screen", response_model=Result)
+@screen_router.post("/screen", response_model=Result)
 def screen_request(
     request: Annotated[Request, Body(openapi_examples=REQUEST_EXAMPLES)],
     check: Annotated[Callable, Depends(screening_backend)],
@@ -93,5 +92,24 @@ def screen_request(
     return check(request, method, fields)
 
 
-app.include_router(workflow_router)
-app.include_router(autonomy_router)
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title="PayGuard",
+        description="Screen a synthetic payment instruction before human approval.",
+    )
+    app.state.demo = os.getenv("PAYGUARD_DEMO") == "1"
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=["127.0.0.1", "localhost"],
+        www_redirect=False,
+    )
+    app.add_exception_handler(RequestValidationError, request_validation_error)
+    app.include_router(screen_router)
+    app.include_router(workflow_router)
+    app.include_router(autonomy_router)
+    if app.state.demo:
+        app.include_router(demo_router)
+    return app
+
+
+app = create_app()

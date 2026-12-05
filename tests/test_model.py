@@ -12,7 +12,7 @@ from payguard.main import app
 pytestmark = pytest.mark.usefixtures("snapshot_screening")
 
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://127.0.0.1")
 FREE_TEXT = "Invoice INV-1048 from Meranti Office Supply. Please transfer RM4,800 to Maybank account 0012 3400 7841."
 FIELDS = {
     "invoice": "INV-1048",

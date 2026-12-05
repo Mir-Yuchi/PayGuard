@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from payguard import extraction
-from payguard.main import app
+from payguard.main import app, create_app
 
 TEST_DATABASE = "dbname=payguard_test"
 REGISTER = Path(__file__).resolve().parents[1] / "data" / "company.json"
@@ -36,7 +36,8 @@ def api(request, monkeypatch, tmp_path):
     path = tmp_path / "company.json"
     path.write_text(json.dumps(register))
     monkeypatch.setenv("PAYGUARD_REGISTER", str(path))
-    with TestClient(app) as client:
+    monkeypatch.setenv("PAYGUARD_DEMO", "1")
+    with TestClient(create_app(), base_url="http://127.0.0.1") as client:
         yield client
 
 
@@ -117,7 +118,7 @@ def test_two_approved_requests_cannot_release_the_same_invoice_twice(api):
     both_ready = Barrier(2, timeout=5)
 
     def release(review):
-        with TestClient(app) as client:
+        with TestClient(app, base_url="http://127.0.0.1") as client:
             both_ready.wait()
             return action(client, review, "release")
 
@@ -137,7 +138,7 @@ def test_two_approved_requests_cannot_release_the_same_invoice_twice(api):
     # A separate interpreter excludes process memory as the source of the receipt.
     script = (
         "import sys; from fastapi.testclient import TestClient; from payguard.main import app; "
-        "r = TestClient(app).get('/requests/' + sys.argv[1]); r.raise_for_status(); "
+        "r = TestClient(app, base_url='http://127.0.0.1').get('/requests/' + sys.argv[1]); r.raise_for_status(); "
         "print(r.json()['receipt_id'])"
     )
     restarted = subprocess.run(
@@ -375,3 +376,25 @@ def test_verification_reuse_counts_distinct_screened_requests(api):
         )
     )
     assert reconfirmed["verification_reuse_count"] == 0
+
+
+def test_blank_extracted_payee_cannot_create_or_confirm_owner_challenge(
+    api, monkeypatch
+):
+    from payguard import workflow
+
+    review = create(api, supplier="Other Demo Company", account=CHANGED)
+    assert review["challenge"]["role"] == "owner"
+    reply = reply_body(api, review, "confirm")
+    original = workflow.screen
+
+    def blank_payee(*args, **kwargs):
+        result = original(*args, **kwargs)
+        result.fields.supplier = " \t "
+        return result
+
+    monkeypatch.setattr(workflow, "screen", blank_payee)
+    assert action(api, review, "mock-reply", **reply).status_code == 409
+    another = create(api, supplier="Other Demo Company", account=CHANGED)
+    assert another["challenge"] is None
+    assert api.get("/requests").status_code == 200

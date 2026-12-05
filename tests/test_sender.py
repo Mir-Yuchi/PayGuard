@@ -123,7 +123,7 @@ def test_known_sender_does_not_clear_a_changed_destination():
     request = SUPPLIER_REQUEST | {
         "text": SUPPLIER_REQUEST["text"].replace("7841", "7847")
     }
-    reply = TestClient(app).post("/screen", json=request)
+    reply = TestClient(app, base_url="http://127.0.0.1").post("/screen", json=request)
     assert reply.status_code == 200
     result = reply.json()
     assert result["sender"]["status"] == "supplier"

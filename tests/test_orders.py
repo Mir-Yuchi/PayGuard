@@ -70,7 +70,7 @@ def test_paid_invoice_screening(
     path = tmp_path / "company.json"
     path.write_text(json.dumps(register))
     monkeypatch.setenv("PAYGUARD_REGISTER", str(path))
-    response = TestClient(app).post(
+    response = TestClient(app, base_url="http://127.0.0.1").post(
         "/screen", json={"channel": "email", "text": SOURCE.replace(old, new)}
     )
     assert response.status_code == 200
@@ -118,7 +118,7 @@ def test_order_only_resolves_amount_hold(
     parsed = extraction.Extraction(fields=fields, instruction_count=1, concerns=[])
     monkeypatch.setattr(extraction, "model_extract", lambda *_: parsed)
     source = f"Invoice INV-1180 from Meranti Office Supply, PO {ORDER_REF}. Please transfer RM48,000.19 to Maybank account {account}."
-    response = TestClient(app).post(
+    response = TestClient(app, base_url="http://127.0.0.1").post(
         "/screen", json={"channel": "email", "text": source}
     )
     assert response.status_code == 200

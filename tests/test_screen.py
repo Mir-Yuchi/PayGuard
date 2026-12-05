@@ -9,7 +9,7 @@ from payguard.main import app
 pytestmark = pytest.mark.usefixtures("snapshot_screening")
 
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://127.0.0.1")
 CLEAN = "Please pay Meranti Office Supply RM4,800 for INV-1048 to Maybank account 0012 3400 7841."
 REGISTER = Path(__file__).resolve().parents[1] / "data" / "company.json"
 

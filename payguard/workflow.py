@@ -25,6 +25,7 @@ from .senders import normalized_contact
 from .split import risk_groups
 
 router = APIRouter()
+demo_router = APIRouter()
 
 
 class Revision(BaseModel):
@@ -186,7 +187,8 @@ def verification_target(store, record, result, correction=False):
     f = result.fields
     if (
         not f
-        or not all([f.bank, f.account, f.supplier, result.amount_sen])
+        or not (f.supplier or "").strip()
+        or not all([f.bank, f.account, result.amount_sen])
         or not record.extraction
         or record.extraction.instruction_count != 1
     ):
@@ -518,7 +520,7 @@ def reject(request_id: UUID, command: Revision):
         return view(store, record)
 
 
-@router.get("/demo/inbox/{challenge_id}")
+@demo_router.get("/demo/inbox/{challenge_id}")
 def mock_inbox(challenge_id: UUID):
     with transaction() as store:
         row = store.conn.execute(
@@ -570,7 +572,7 @@ def request_correction(request_id: UUID, command: Revision):
         return view(store, record)
 
 
-@router.post("/requests/{request_id}/mock-reply", response_model=Review)
+@demo_router.post("/requests/{request_id}/mock-reply", response_model=Review)
 def mock_reply(request_id: UUID, command: Reply):
     with transaction() as store:
         record = load(store, request_id, command.revision)

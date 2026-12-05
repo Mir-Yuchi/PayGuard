@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from payguard import autonomy, extraction
-from payguard.main import SUPPLIER_REQUEST, app
+from payguard.main import SUPPLIER_REQUEST, create_app
 
 
 @pytest.fixture
@@ -17,7 +17,8 @@ def client(monkeypatch):
     monkeypatch.setattr(
         extraction, "model_extract", lambda text, ch: extraction.extract(text, ch)[1]
     )
-    with TestClient(app) as api:
+    monkeypatch.setenv("PAYGUARD_DEMO", "1")
+    with TestClient(create_app(), base_url="http://127.0.0.1") as api:
         yield api
 
 
