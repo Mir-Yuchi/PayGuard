@@ -10,7 +10,7 @@ From the repository root, run:
 uv run --locked uvicorn payguard.main:app
 ```
 
-Open [the local API playground](http://127.0.0.1:8000/docs), expand `POST /screen`, and select **Try it out**. Alternatively:
+Open [the local API playground](http://127.0.0.1:8000/docs), expand `POST /screen`, and select **Try it out**. Start with the WhatsApp example from an unknown number claiming to be the owner. The first RM95,000 payment instruction is blocked. Then select the registered supplier and edit its account. Alternatively:
 
 ```sh
 curl -s http://127.0.0.1:8000/screen -H 'Content-Type: application/json' \
@@ -25,7 +25,7 @@ curl -s http://127.0.0.1:8000/screen -H 'Content-Type: application/json' \
 
 The documented sentence can be edited offline. Its extraction method is `template`. Other wording uses the OpenAI Responses API with structured output and reports `model`. Configure the SDK via the process environment for live extraction. The model ID is configurable with `PAYGUARD_MODEL`. A technical failure returns `unverified`, a null verdict and `retry`, unless an independent hard block already applies.
 
-Python compares the full bank details and checks reported fields against the source. This checkpoint enables ACT for two narrow English instruction forms. Other wording can produce ASK or an independently established BLOCK. The fixture contains the current active supplier accounts and denials. The optional `PAYGUARD_REGISTER` path selects another synthetic snapshot. Writing callback records, approvals and simulated releases belongs to the PostgreSQL workflow described in the [design](docs/design.md).
+Python compares the full bank details and checks reported fields against the source. For free text, Python reconciles the extracted fields with the complete source instruction. A discrepancy, extra destination or unresolved condition keeps the payment on hold. The directory contains synthetic supplier and staff contacts, active accounts, purchase orders, past payments and independently denied destinations. An open purchase order can explain a large payment only when its complete ID, supplier and amount match. Independent risks keep their usual precedence. The optional `PAYGUARD_REGISTER` path selects another synthetic snapshot. Writing callback records, approvals and simulated releases belongs to the PostgreSQL workflow described in the [design](docs/design.md).
 
 Run `uv run --locked pytest -q` and `uv run --locked ruff check payguard tests` from the repository root.
 

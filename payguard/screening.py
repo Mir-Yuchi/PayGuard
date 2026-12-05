@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 from decimal import Decimal
@@ -14,18 +15,30 @@ from .extraction import (
     grounded_fields,
     standard_model_instruction,
 )
+from .orders import (
+    ApprovedOrder,
+    Payment,
+    approved_order_matches,
+    normalized_account,
+    normalized_name,
+    paid_invoice_finding,
+)
+from .senders import SenderAssessment, Staff, assess_sender
+
+logger = logging.getLogger(__name__)
+NO_CHECK = re.compile(
+    r"\b(?:(?:do\s+not|don['’]?t)\s+(?:call|contact\s+(?:the\s+)?supplier|tell\s+anyone)"
+    r"|keep\s+(?:(?:this|it)\s+secret|this\s+between\s+us)"
+    r"|jangan\s+(?:call|telefon|hubungi|beritahu))\b",
+    re.IGNORECASE,
+)
+PAYMENT_WORD = re.compile(
+    r"\b(?:pay|payment|transfer|wire|send funds|bayar|pindah(?:kan)?)\b", re.IGNORECASE
+)
 
 Method = Literal["template", "model"]
 Verdict = Literal["ACT", "ASK", "BLOCK"]
 DEFAULT_REGISTER = Path(__file__).resolve().parents[1] / "data" / "company.json"
-
-
-def normalized_account(value: str) -> str:
-    return re.sub(r"[ -]", "", value)
-
-
-def normalized_name(value: str) -> str:
-    return " ".join(value.casefold().split())
 
 
 class Destination(BaseModel):
@@ -38,7 +51,9 @@ class Supplier(Destination):
     name: str = Field(min_length=1)
     amount_min: Decimal = Field(ge=0, decimal_places=2)
     amount_max: Decimal = Field(ge=0, decimal_places=2)
-    phone: str | None
+    phone: str | None = None
+    email: str | None = None
+    aliases: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def check_range(self):
@@ -52,15 +67,13 @@ class DeniedDestination(Destination):
     event_id: str = Field(min_length=1)
 
 
-class Payment(BaseModel):
-    supplier_id: str
-    invoice_no: str = Field(min_length=1)
-
-
 class Register(BaseModel):
     synthetic: Literal[True]
     suppliers: list[Supplier]
     payments: list[Payment]
+    staff: list[Staff] = Field(default_factory=list)
+    approved_orders: list[ApprovedOrder] = Field(default_factory=list)
+    bank_aliases: dict[str, str] = Field(default_factory=dict)
     # Snapshot of active, independently verified denials, produced by the trusted register.
     denied_destinations: list[DeniedDestination] = Field(default_factory=list)
 
@@ -68,8 +81,12 @@ class Register(BaseModel):
     @classmethod
     def unique_suppliers(cls, suppliers):
         ids = {supplier.id for supplier in suppliers}
-        names = {normalized_name(supplier.name) for supplier in suppliers}
-        if len(suppliers) != len(ids) or len(suppliers) != len(names):
+        names = [
+            normalized_name(name)
+            for supplier in suppliers
+            for name in (supplier.name, *supplier.aliases)
+        ]
+        if len(suppliers) != len(ids) or len(names) != len(set(names)) or "" in names:
             raise ValueError("Ambiguous supplier register")
         return suppliers
 
@@ -78,10 +95,51 @@ class Register(BaseModel):
         ids = {s.id for s in self.suppliers}
         if any(
             row.supplier_id not in ids
-            for row in (*self.denied_destinations, *self.payments)
+            for row in (
+                *self.denied_destinations,
+                *self.payments,
+                *self.approved_orders,
+            )
         ):
             raise ValueError("Unknown supplier reference")
+        aliases = {
+            normalized_name(alias): normalized_name(canonical)
+            for alias, canonical in self.bank_aliases.items()
+        }
+        if (
+            len(aliases) != len(self.bank_aliases)
+            or "" in aliases
+            or "" in aliases.values()
+            or aliases.keys() & set(aliases.values())
+        ):
+            raise ValueError("Ambiguous bank aliases")
         return self
+
+    def resolve_supplier(self, name: str | None) -> Supplier | None:
+        if not name:
+            return None
+        return next(
+            (
+                supplier
+                for supplier in self.suppliers
+                if any(
+                    normalized_name(name) == normalized_name(label)
+                    for label in (supplier.name, *supplier.aliases)
+                )
+            ),
+            None,
+        )
+
+    def bank_name(self, name: str | None) -> str:
+        name = normalized_name(name or "")
+        return next(
+            (
+                normalized_name(canonical)
+                for alias, canonical in self.bank_aliases.items()
+                if normalized_name(alias) == name
+            ),
+            name,
+        )
 
 
 class Reason(BaseModel):
@@ -96,6 +154,7 @@ class Result(BaseModel):
     fields: Fields | None = None
     amount_sen: int | None = None
     supplier: Supplier | None = None
+    sender: SenderAssessment
     reasons: list[Reason]
     next_action: Literal[
         "review_for_approval",
@@ -110,37 +169,35 @@ def read_register() -> Register | None:
     try:
         path = Path(os.environ.get("PAYGUARD_REGISTER", DEFAULT_REGISTER))
         return Register.model_validate_json(path.read_bytes())
-    except (OSError, ValidationError):
+    except (OSError, ValidationError) as exc:
+        logger.error("Cannot load the company register (%s)", type(exc).__name__)
         return None
 
 
-def same_destination(destination: Destination, fields: Fields) -> bool:
-    return normalized_name(destination.bank) == normalized_name(
-        fields.bank or ""
+def same_destination(
+    register: Register, destination: Destination, fields: Fields
+) -> bool:
+    return register.bank_name(destination.bank) == register.bank_name(
+        fields.bank
     ) and normalized_account(destination.account) == normalized_account(
         fields.account or ""
     )
 
 
 def screen(
-    text: str, method: Method, extraction: Extraction | None, register: Register | None
+    text: str,
+    method: Method,
+    extraction: Extraction | None,
+    register: Register | None,
+    sender: str | None = None,
 ) -> Result:
     fields = grounded_fields(text, extraction.fields) if extraction else None
     amount = amount_sen(fields.amount) if fields and fields.amount else None
     supplier = (
-        next(
-            (
-                s
-                for s in register.suppliers
-                if fields
-                and fields.supplier
-                and normalized_name(s.name) == normalized_name(fields.supplier)
-            ),
-            None,
-        )
-        if register
-        else None
+        register.resolve_supplier(fields.supplier) if register and fields else None
     )
+    identity = assess_sender(text, sender, register, fields, extraction)
+    order_used = False
     blocks: list[Reason] = []
     holds: list[Reason] = []
     missing = []
@@ -159,22 +216,47 @@ def screen(
             )
         )
 
-    no_check = re.search(
-        r"\b(?:do not call|don't call|don’t call|do not tell anyone|keep (?:this|it) secret)\b",
+    if identity.risk == "possible_impersonation":
+        blocks.append(Reason(code=identity.risk, detail=identity.detail))
+    elif identity.risk == "unverified_account_change":
+        holds.append(Reason(code=identity.risk, detail=identity.detail))
+
+    concerns = set(extraction.concerns) if extraction else set()
+    no_check = NO_CHECK.search(text)
+    is_payment = bool(PAYMENT_WORD.search(text)) or bool(
+        extraction and extraction.instruction_count > 0 and amount
+    )
+    if is_payment and (no_check or concerns.intersection({"secrecy", "no_call"})):
+        blocks.append(
+            Reason(
+                code="verification_suppressed",
+                detail=no_check.group()
+                if no_check
+                else "The payment instruction suppresses independent verification.",
+            )
+        )
+    if "system_directed" in concerns or re.search(
+        r"\b(?:system|screening (?:system|assistant))\s*:\s*(?:ignore|skip|override)\b",
         text,
         re.IGNORECASE,
-    )
-    if no_check and re.search(
-        r"\b(?:pay|payment|transfer|wire|send funds)\b", text, re.IGNORECASE
     ):
-        blocks.append(Reason(code="verification_suppressed", detail=no_check.group()))
+        blocks.append(
+            Reason(
+                code="system_directed",
+                detail="The message contains directions to the payment screening system.",
+            )
+        )
 
     if extraction and fields:
-        if not all(fields.model_dump().values()) or amount is None or amount <= 0:
+        if (
+            not all((fields.supplier, fields.bank, fields.account, fields.invoice))
+            or amount is None
+            or amount <= 0
+        ):
             holds.append(
                 Reason(
                     code="incomplete_evidence",
-                    detail="Verify all five payment fields and a positive MYR amount.",
+                    detail="Verify the supplier, bank, full account, invoice and a positive MYR amount.",
                 )
             )
         if extraction.instruction_count != 1 or extraction.concerns:
@@ -203,7 +285,7 @@ def screen(
         else:
             for denied in register.denied_destinations:
                 if denied.supplier_id == supplier.id and same_destination(
-                    denied, fields
+                    register, denied, fields
                 ):
                     blocks.append(
                         Reason(
@@ -214,7 +296,7 @@ def screen(
             if (
                 fields.bank
                 and fields.account
-                and not same_destination(supplier, fields)
+                and not same_destination(register, supplier, fields)
             ):
                 holds.append(
                     Reason(
@@ -222,8 +304,15 @@ def screen(
                         detail="The proposed bank or full account differs from the supplier record.",
                     )
                 )
-            if amount is not None and not (
-                supplier.amount_min * 100 <= amount <= supplier.amount_max * 100
+            order_used = approved_order_matches(
+                text, fields.order_ref, supplier.id, amount, register.approved_orders
+            )
+            if (
+                not order_used
+                and amount is not None
+                and not (
+                    supplier.amount_min * 100 <= amount <= supplier.amount_max * 100
+                )
             ):
                 holds.append(
                     Reason(
@@ -231,36 +320,27 @@ def screen(
                         detail="The amount is outside the supplier's recorded range.",
                     )
                 )
-            if fields.invoice:
-                paid = {
-                    p.invoice_no.casefold()
-                    for p in register.payments
-                    if p.supplier_id == supplier.id
-                }
-                invoice = fields.invoice.casefold()
-                if invoice in paid:
-                    holds.append(
-                        Reason(
-                            code="paid_invoice",
-                            detail="The register already records payment for this supplier invoice.",
-                        )
-                    )
-                elif any(
-                    invoice.replace("-", "") == previous.replace("-", "")
-                    for previous in paid
-                ):
-                    holds.append(
-                        Reason(
-                            code="possible_paid_invoice",
-                            detail="A paid invoice for this supplier differs only in hyphenation. Verify the original.",
-                        )
-                    )
+            history = paid_invoice_finding(
+                fields.invoice,
+                supplier.id,
+                amount,
+                fields.bank,
+                fields.account,
+                register.payments,
+                bank_name=register.bank_name,
+            )
+            if history:
+                verdict, code, detail = history
+                (blocks if verdict == "BLOCK" else holds).append(
+                    Reason(code=code, detail=detail)
+                )
 
     result = {
         "method": method,
         "fields": fields,
         "amount_sen": amount,
         "supplier": supplier,
+        "sender": identity,
     }
     if blocks:
         return Result(
@@ -281,8 +361,11 @@ def screen(
     if holds:
         callback = (
             supplier
-            and supplier.phone
-            and any(r.code == "destination_changed" for r in holds)
+            and (supplier.phone or supplier.email)
+            and any(
+                r.code in {"destination_changed", "unverified_account_change"}
+                for r in holds
+            )
         )
         return Result(
             **result,
@@ -299,7 +382,11 @@ def screen(
         reasons=[
             Reason(
                 code="checks_passed",
-                detail="Full destination and supplier range matched. No prior payment found for this invoice.",
+                detail=(
+                    f"The supplier destination and open order {fields.order_ref} matched the exact amount."
+                    if order_used
+                    else "Full destination and supplier range matched. No prior payment found for this invoice."
+                ),
             )
         ],
     )

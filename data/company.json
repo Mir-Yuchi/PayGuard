@@ -1,15 +1,65 @@
 {
   "synthetic": true,
-  "company": {"name": "Contoh Demo Sdn Bhd", "location": "Shah Alam, Selangor"},
+  "company": {
+    "name": "Contoh Demo Sdn Bhd",
+    "location": "Shah Alam, Selangor"
+  },
   "suppliers": [
-    {"id": "SUP-01", "name": "Meranti Office Supply", "bank": "Maybank", "account": "0012 3400 7841", "amount_min": 1000, "amount_max": 6000, "phone": "+60 00 000 0000 (demo)", "category": "Office supplies", "terms": "Net 30"}
+    {
+      "id": "SUP-01",
+      "name": "Meranti Office Supply",
+      "bank": "Maybank",
+      "account": "0012 3400 7841",
+      "amount_min": 1000,
+      "amount_max": 6000,
+      "phone": "+60 10 000 0202",
+      "category": "Office supplies",
+      "terms": "Net 30",
+      "aliases": [
+        "Meranti Office Supply Sdn Bhd"
+      ],
+      "email": "accounts@meranti.example"
+    }
   ],
   "payments": [
-    {"id": "PAY-01", "supplier_id": "SUP-01", "amount": 4800, "date": "2026-10-14", "invoice_no": "INV-1000"}
+    {
+      "id": "PAY-01",
+      "supplier_id": "SUP-01",
+      "amount": 4800,
+      "date": "2026-10-14",
+      "invoice_no": "INV-1000"
+    }
   ],
-  "staff": [],
+  "staff": [
+    {
+      "id": "STAFF-01",
+      "name": "Farid",
+      "role": "owner",
+      "phone": "+60 10 000 0101",
+      "email": "farid@contoh.example",
+      "may_instruct_payments": true
+    }
+  ],
   "verified_bank_changes": [],
   "denied_destinations": [
-    {"supplier_id": "SUP-01", "bank": "Maybank", "account": "0012 3400 7899", "event_id": "DEMO-CALL-01"}
+    {
+      "supplier_id": "SUP-01",
+      "bank": "Maybank",
+      "account": "0012 3400 7899",
+      "event_id": "DEMO-CALL-01"
+    }
+  ],
+  "bank_aliases": {
+    "Maybank Berhad": "Maybank"
+  },
+  "approved_orders": [
+    {
+      "id": "PO-2026-0113",
+      "supplier_id": "SUP-01",
+      "amount": 48000,
+      "approved_by": "STAFF-01",
+      "date": "2026-11-28",
+      "status": "open"
+    }
   ]
 }

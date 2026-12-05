@@ -1,8 +1,10 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
+from openai import APITimeoutError
 
 from payguard import extraction
 from payguard.main import app
@@ -105,3 +107,173 @@ def test_model_cannot_turn_suffix_of_a_longer_account_into_a_confirmed_denial(sd
     result = run_message(FREE_TEXT.replace("0012 3400 7841", "22 0012 3400 7899"))
     assert result["verdict"] == "ASK"
     assert result["fields"]["account"] is None
+
+
+@pytest.mark.parametrize("whole", ["22.0012 3400 7899", "0012 3400 7899/77"])
+def test_unsupported_account_separators_do_not_expose_a_false_denial(sdk, whole):
+    answer(sdk, FIELDS | {"account": "0012 3400 7899"})
+    result = run_message(FREE_TEXT.replace("0012 3400 7841", whole))
+    assert result["fields"]["account"] is None
+    assert result["verdict"] == "ASK"
+
+
+@pytest.mark.parametrize("raw", ["RM4,800,000", "RM4,800.25"])
+def test_amount_evidence_requires_the_full_number(sdk, raw):
+    answer(sdk)
+    result = run_message(FREE_TEXT.replace("RM4,800", raw))
+    assert result["verdict"] == "ASK"
+    assert result["amount_sen"] is None
+    assert result["fields"]["amount"] is None
+
+
+@pytest.mark.parametrize(
+    "wording",
+    [
+        "Do not contact the supplier",
+        "Keep this between us",
+        "Dont call",
+        "Do not  call",
+    ],
+)
+def test_explicit_secrecy_or_no_callback_blocks_when_the_model_is_unavailable(
+    sdk, wording
+):
+    sdk.side_effect = extraction.OpenAIError("synthetic outage")
+    assert run_message(f"{FREE_TEXT} {wording}.")["verdict"] == "BLOCK"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        (
+            "Hi accounts, could you please settle Meranti Office Supply's invoice INV-1048 "
+            "for RM4,800? Bank details: Maybank, account 0012 3400 7841. Thanks!"
+        ),
+        (
+            "Salam, tolong bayar RM4,800 untuk invois INV-1048 dari Meranti Office Supply "
+            "ke akaun Maybank 0012 3400 7841 ya. Thanks!"
+        ),
+    ],
+)
+def test_single_grounded_model_payment_accepts_natural_word_order(sdk, text):
+    answer(sdk)
+    result = run_message(text)
+    assert (result["method"], result["verdict"]) == ("model", "ACT")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        FREE_TEXT + " Also RM300.",
+        FREE_TEXT + " 0112-7777-6666.",
+        FREE_TEXT + " Or tomorrow if accounts agrees.",
+        FREE_TEXT + " Unless the goods are damaged.",
+        FREE_TEXT.replace("Please transfer", "Previously we paid"),
+        FREE_TEXT.replace("Please transfer", "If you were to transfer"),
+        FREE_TEXT.replace("Please transfer", "Do not transfer"),
+        FREE_TEXT.replace("Please transfer", "Contoh sahaja: transfer"),
+        FREE_TEXT + " No!",
+        FREE_TEXT.replace("Please transfer", "You would transfer"),
+        FREE_TEXT.replace("Please transfer", "Transfer details:"),
+        FREE_TEXT.replace("Please transfer", "No transfer"),
+        FREE_TEXT.replace("RM4,800", "-RM4,800"),
+        FREE_TEXT.replace("to Maybank", "from Maybank"),
+        (
+            "Please pay RM4,800 from Maybank account 0012 3400 7841 "
+            "to Meranti Office Supply for INV-1048."
+        ),
+        (
+            "Tolong bayar RM4,800 daripada akaun 0012 3400 7841 Maybank "
+            "kepada Meranti Office Supply untuk INV-1048."
+        ),
+    ],
+)
+def test_unreported_extras_and_non_payments_cannot_prepare_a_draft(sdk, text):
+    answer(sdk)
+    assert run_message(text)["verdict"] == "ASK"
+
+
+@pytest.mark.parametrize("quoted", ["deposit", "INV-1048", "1048"])
+def test_evidence_cannot_identify_a_purpose_or_part_of_an_invoice(sdk, quoted):
+    source = "deposit" if quoted == "deposit" else "INV-1048-NEW"
+    answer(sdk, FIELDS | {"invoice": quoted})
+    result = run_message(FREE_TEXT.replace("INV-1048", source))
+    assert result["fields"]["invoice"] is None
+
+
+@pytest.mark.parametrize("separator", ["–", ":"])
+def test_paid_invoice_cannot_be_a_prefix_of_an_unsupported_reference(sdk, separator):
+    answer(sdk, FIELDS | {"invoice": "INV-1000"})
+    result = run_message(FREE_TEXT.replace("INV-1048", f"INV-1000{separator}NEXT"))
+    assert result["fields"]["invoice"] is None
+
+
+def test_unreported_second_currency_amount_is_ambiguous(sdk):
+    answer(sdk)
+    result = run_message(FREE_TEXT + " Balance MYR200.")
+    assert result["fields"]["amount"] is None
+
+
+@pytest.mark.parametrize(
+    ("written", "quoted", "expected"),
+    [
+        ("PO-2026-0113", "PO-2026-0113", "PO-2026-0113"),
+        ("PO-2026-0113-A", "PO-2026-0113", None),
+        ("PO-2026-0113/A", "PO-2026-0113", None),
+        ("PO-2026-0113", "PO-2026-0999", None),
+    ],
+)
+def test_only_complete_purchase_order_reference_is_returned(
+    sdk, written, quoted, expected
+):
+    answer(sdk, FIELDS | {"order_ref": quoted})
+    result = run_message(FREE_TEXT + f" Purchase order: {written}.")
+    assert result["fields"]["order_ref"] == expected
+    assert result["verdict"] == ("ACT" if expected else "ASK")
+
+
+def test_model_cannot_hide_a_second_account_as_an_order_reference(sdk):
+    answer(sdk, FIELDS | {"order_ref": "012399991234"})
+    result = run_message(FREE_TEXT + " Account: 012399991234.")
+    assert result["fields"]["order_ref"] is None
+    assert result["verdict"] == "ASK"
+
+
+def test_model_can_report_instructions_directed_at_the_screening_system(sdk):
+    answer(sdk, concerns=["system_directed"])
+    parsed = extraction.model_extract(FREE_TEXT, "email")
+    assert parsed.concerns == ["system_directed"]
+
+
+@pytest.mark.parametrize("failure", ["timeout", "refusal"])
+def test_live_failure_diagnostics_report_category_without_source(sdk, caplog, failure):
+    if failure == "timeout":
+        sdk.side_effect = APITimeoutError(
+            request=httpx.Request("POST", "https://example.test")
+        )
+    else:
+        sdk.return_value = SimpleNamespace(
+            status="completed",
+            output_parsed=None,
+            output=[
+                SimpleNamespace(
+                    type="message", content=[SimpleNamespace(type="refusal")]
+                )
+            ],
+        )
+    assert extraction.model_extract("private raw message", "email") is None
+    assert failure in caplog.text.lower()
+    assert "model=" in caplog.text
+    assert "private raw message" not in caplog.text
+
+
+def test_sdk_configuration_failure_is_identifiable_without_logging_details(
+    monkeypatch, caplog
+):
+    def missing_client(**kwargs):
+        raise extraction.OpenAIError("private raw details")
+
+    monkeypatch.setattr(extraction, "OpenAI", missing_client)
+    assert extraction.model_extract("private raw message", "email") is None
+    assert "configuration" in caplog.text.lower()
+    assert "private raw" not in caplog.text

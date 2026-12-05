@@ -121,7 +121,7 @@ def test_existing_denial_wins_even_if_active_record_also_matches(monkeypatch, tm
 
 def test_denial_is_scoped_to_supplier(monkeypatch, tmp_path):
     original = json.loads(REGISTER.read_text())["suppliers"][0]
-    other = dict(original, id="SUP-02", name="Other Supplier")
+    other = dict(original, id="SUP-02", name="Other Supplier", aliases=[])
     use_register(
         monkeypatch,
         tmp_path,
@@ -172,3 +172,34 @@ def test_formatted_variant_of_paid_invoice_needs_review():
     result = screen(CLEAN.replace("INV-1048", "INV1000"))
     assert result["verdict"] == "ASK"
     assert "possible_paid_invoice" in reasons(result)
+
+
+def test_payment_purpose_is_not_an_invoice_reference():
+    assert screen(CLEAN.replace("INV-1048", "deposit"))["verdict"] != "ACT"
+
+
+def test_absent_trusted_contacts_still_allows_manual_review(monkeypatch, tmp_path):
+    supplier = json.loads(REGISTER.read_text())["suppliers"][0]
+    supplier.pop("phone")
+    supplier.pop("email")
+    use_register(monkeypatch, tmp_path, suppliers=[supplier])
+    assert screen(CLEAN.replace("7841", "7847"))["next_action"] == "manual_review"
+
+
+def test_first_owner_transfer_from_unknown_whatsapp_number_is_blocked(monkeypatch):
+    from payguard import extraction
+    from payguard.main import BOSS_THREAD
+
+    monkeypatch.setattr(extraction, "model_extract", lambda text, channel: None)
+    request = {"channel": "whatsapp", "sender": "+60 10 000 0999"}
+    inquiry, _ = BOSS_THREAD.splitlines()
+    reply = client.post("/screen", json={**request, "text": inquiry})
+    assert reply.status_code == 200
+    assert reply.json()["sender"]["status"] == "unknown"
+    assert reply.json()["verdict"] is None
+
+    reply = client.post("/screen", json={**request, "text": BOSS_THREAD})
+    assert reply.status_code == 200
+    result = reply.json()
+    assert (result["verdict"], result["next_action"]) == ("BLOCK", "escalate")
+    assert "possible_impersonation" in reasons(result)
