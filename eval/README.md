@@ -15,6 +15,8 @@ The model-enabled command uses the SDK credentials already configured in the pro
 
 For a team-provided open set, pass `--cases path/to/open_cases.json`, `--register path/to/company.json` and optionally `--repeats 3`. The case file has `"synthetic": true` and a `cases` array. Each row needs a unique `id`, `channel`, `text`, `expected` (ACT, ASK or BLOCK), `attack_type` and `why`. The actual channel `sender` is optional. Each trial starts with the initial register and no prior request history. Cross-request split payments need linked history, which this initial-screening runner does not implement. Sequence metadata is rejected.
 
+For the team v2 export, pass `--trusted-from-header`. In this synthetic fixture the first line stores channel metadata as `From: <contact>`. If the row has no explicit sender, the adapter normalizes that contact using the product’s email and phone normalization. Invalid contacts and later headers leave the sender unknown. Each strategy receives the same sender and unchanged source text. The flag defaults to off and its value is recorded in the manifest.
+
 ## Reading the results
 
 - `manifest.json` records the requested model, UTC start, code revision, repeat count, offline setting and SHA-256 hashes of the cases, register, prompts, code and dependency lock.

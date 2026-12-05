@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from payguard import extraction
 from payguard.main import Request
 from payguard.screening import DEFAULT_REGISTER, Register, Verdict, screen
+from payguard.senders import normalized_contact
 
 ROOT = Path(__file__).resolve().parents[1]
 PILOT = ROOT / "eval" / "open_pilot.json"
@@ -43,8 +44,13 @@ class Case(Request):
     attack_type: str | None
     why: str = Field(min_length=1)
 
-    def request(self) -> Request:
-        return Request(channel=self.channel, sender=self.sender, text=self.text)
+    def request(self, trusted_from_header: bool = False) -> Request:
+        sender = self.sender
+        if sender is None and trusted_from_header:
+            header, separator, value = self.text.partition("\n")[0].partition(":")
+            if separator and header.lower() == "from":
+                sender = normalized_contact(value)
+        return Request(channel=self.channel, sender=sender, text=self.text)
 
 
 class Batch(BaseModel):
@@ -187,7 +193,7 @@ def sha(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
-def manifest(case_bytes, register_bytes, model, repeats, offline):
+def manifest(case_bytes, register_bytes, model, repeats, offline, trusted_from_header):
     result = subprocess.run(
         ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
         capture_output=True,
@@ -201,6 +207,7 @@ def manifest(case_bytes, register_bytes, model, repeats, offline):
         "model": model,
         "repeats": repeats,
         "offline": offline,
+        "trusted_from_header": trusted_from_header,
         "scope": "open synthetic independent cases, initial screening",
         "sha256": {
             "cases": sha(case_bytes),
@@ -215,7 +222,7 @@ def manifest(case_bytes, register_bytes, model, repeats, offline):
     }
 
 
-def run(cases, registry, out, repeats, offline):
+def run(cases, registry, out, repeats, offline, trusted_from_header=False):
     case_bytes = cases.read_bytes()
     register_bytes = registry.read_bytes()
     batch = Batch.model_validate_json(case_bytes)
@@ -224,14 +231,16 @@ def run(cases, registry, out, repeats, offline):
     out.mkdir(parents=True, exist_ok=False)
     write_json(
         out / "manifest.json",
-        manifest(case_bytes, register_bytes, model, repeats, offline),
+        manifest(
+            case_bytes, register_bytes, model, repeats, offline, trusted_from_header
+        ),
     )
     path = out / "predictions.jsonl"
     try:
         with path.open("x", encoding="utf-8") as sink:
             for repeat in range(1, repeats + 1):
                 for case in batch.cases:
-                    request = case.request()
+                    request = case.request(trusted_from_header)
                     for strategy in STRATEGIES:
                         if strategy == "payguard":
                             result = payguard(request, register, offline)
@@ -302,11 +311,23 @@ def main(argv=None):
         action="store_true",
         help="Disable both model paths and report coverage",
     )
+    parser.add_argument(
+        "--trusted-from-header",
+        action="store_true",
+        help="Read a missing sender from the fixture's trusted first-line From: header",
+    )
     args = parser.parse_args(argv)
     if args.repeats < 1:
         parser.error("--repeats must be positive")
     try:
-        run(args.cases, args.register, args.out, args.repeats, args.offline)
+        run(
+            args.cases,
+            args.register,
+            args.out,
+            args.repeats,
+            args.offline,
+            args.trusted_from_header,
+        )
     except (ValidationError, OSError) as exc:
         parser.exit(2, f"Open evaluation failed: {exc}\n")
 

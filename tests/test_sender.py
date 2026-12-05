@@ -143,3 +143,61 @@ def test_registered_aliases_cannot_supply_false_impersonation_evidence(register)
     )
     text = "Farid here, please pay Meranti Office Supply Sdn Bhd RM950 to Demo Bank Berhad account 000011110000."
     assert assess_sender(text, None, register, fields, None).risk is None
+
+
+def test_model_transfer_with_grounded_destination_needs_no_command_template(register):
+    fields = Fields(
+        supplier="Tanjung Demo",
+        bank="Demo Bank",
+        amount="RM950",
+        account="0000 1111 2222",
+        invoice=None,
+    )
+    parsed = Extraction(
+        fields=fields, instruction_count=1, concerns=["claimed_authority"]
+    )
+    message = "I need RM950 sent to Tanjung Demo, Demo Bank acc no. 0000 1111 2222."
+    sender = assess_sender(message, None, register, fields, parsed)
+    assert sender.risk == "possible_impersonation"
+
+
+@pytest.mark.parametrize(
+    "intro", ["It's Dato' Lim.", "Dato' Lim here.", "Ini Dato' Lim."]
+)
+def test_name_claims_are_scoped_to_the_sending_contact(register, intro):
+    person = register.staff[0]
+    person.name = "Dato' Lim"
+    message = f"{intro} Please bank in RM950 to Demo Bank acc no. 0000 1111 2222."
+    directory_supplier = assess_sender(
+        message, register.suppliers[0].email, register, None, None
+    )
+    assert directory_supplier.status == "supplier"
+    assert directory_supplier.claimed_staff == person
+    assert directory_supplier.risk == "possible_impersonation"
+    assert assess_sender(message, person.email, register, None, None).risk is None
+
+
+def test_compound_directory_role_is_a_signature_but_a_mention_is_not(register):
+    register.staff[0].name = "Tan Yew Shen"
+    register.staff[0].role = "Finance Manager"
+    body = "Please pay Tanjung Demo RM950 to Demo Bank account 0000 1111 2222."
+    claim = "Tan Yew Shen, Finance Manager. " + body
+    assert (
+        assess_sender(claim, None, register, None, None).risk
+        == "possible_impersonation"
+    )
+    mention = "I spoke to Tan Yew Shen, Finance Manager. " + body
+    assert assess_sender(mention, None, register, None, None).risk is None
+
+
+def test_passive_owner_payment_to_explicit_new_destination_without_model(register):
+    text = "Farid here. I need RM950 sent to Demo Bank acc no. 0000 1111 2222."
+    result = assess_sender(text, None, register, None, None)
+    assert result.risk == "possible_impersonation"
+
+
+@pytest.mark.parametrize("name", ["Farid", "Tan Yew Shen"])
+def test_named_reference_to_owner_does_not_claim_to_be_owner(register, name):
+    register.staff[0].name = name
+    text = f"It's {name}'s invoice. Please pay the new payee at account 0000 1111 2222."
+    assert assess_sender(text, None, register, None, None).risk is None

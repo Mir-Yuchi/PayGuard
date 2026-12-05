@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field
 
-from .extraction import ACCOUNT, Extraction, Fields
+from .extraction import ACCOUNT, MONEY, Extraction, Fields
 from .orders import normalized_account
 
 if TYPE_CHECKING:
@@ -58,8 +58,9 @@ CLAIM = re.compile(
 TRANSFER = re.compile(
     r"(?:^\s*|[.!?;:,\n–—]\s*|\b(?:please|kindly|tolong|can you|could you|need you to|"
     r"want you to|you must)\s+)"
-    r"(?:(?:transfer|wire|pay|bayar|pindahkan|(?:make|arrange)\s+(?:a|the)\s+(?:payment|transfer))\b"
-    r"|send\s+(?:funds\b|money\b|(?:RM|MYR)\s*[0-9]))",
+    r"(?:(?:transfer|wire|pay|bank\s+in|bayar|pindahkan|(?:make|arrange)\s+(?:a|the)\s+(?:payment|transfer))\b"
+    r"|send\s+(?:funds\b|money\b|(?:RM|MYR)\s*[0-9])"
+    rf"|I\s+need\s+{MONEY}\s+(?:sent|transferred|wired|paid)\s+to\b)",
     re.IGNORECASE,
 )
 NEW_PAYEE = re.compile(
@@ -77,13 +78,19 @@ CHANGE_NOTICE = re.compile(
 
 def claims_name(text: str, person: Staff) -> bool:
     # A signature or self-introduction can claim a name without stating a role.
-    names = {re.escape(person.name), re.escape(person.name.split()[0])}
-    name = "(?:" + "|".join(names) + ")"
+    names = [re.escape(person.name)]
+    first_name = person.name.split()[0]
+    if first_name != person.name and first_name.isalpha():
+        names.append(re.escape(first_name))
+    # A possessive after a full name must not be retried as a first-name claim.
+    name = "(?>" + "|".join(names) + ")"
+    role = re.escape(person.role) if person.role else ROLE
     return bool(
         re.search(
-            rf"\b(?:this is|i am|i['’]m|it['’]s)\s+{name}\b"
+            rf"\b(?:this is|i am|i['’]m|it['’]s|ini)\s+{name}\b(?!['’]s\b)"
             rf"|\b{name}\s+here\b"
-            rf"|(?:^|[-–—\n])\s*{name}(?:,\s*(?:the\s+)?{ROLE})?[.!]?\s*(?:$|\n)",
+            rf"|(?:^|[-–—\n])\s*{name},\s*(?:the\s+)?{role}(?=[.!\n]|$)"
+            rf"|(?:^|[-–—\n])\s*{name}[.!]?\s*(?:$|\n)",
             text,
             re.IGNORECASE,
         )
@@ -105,7 +112,9 @@ def new_destination(text: str, fields: Fields | None, register: "Register") -> b
         return True
     # During an extraction outage, use a complete, explicitly labelled destination.
     account = re.search(
-        rf"\baccount\s+({ACCOUNT})(?![\w/-]|[ \t-]*[0-9]|\.[0-9])", text, re.IGNORECASE
+        rf"\b(?:account|acc(?:ount)?\s+no\.?|akaun)\s*[:#]?\s+({ACCOUNT})(?![\w/-]|[ \t-]*[0-9]|\.[0-9])",
+        text,
+        re.IGNORECASE,
     )
     if account:
         digits = normalized_account(account[1])
@@ -137,7 +146,7 @@ def assess_sender(
         ]
         if len(matches) == 1:
             kind, record = matches[0]
-            return SenderAssessment(
+            evidence = SenderAssessment(
                 status=kind, record_id=record.id, name=record.name, contact=sender
             )
 
@@ -145,18 +154,38 @@ def assess_sender(
     if len(claimed) == 1:
         evidence.claimed_staff = claimed[0]
     transfer = TRANSFER.search(text)
+    # The caller passes source-grounded fields. A named account and amount
+    # support a structured transfer even when its wording is unfamiliar.
+    payment = transfer or (
+        extraction
+        and extraction.instruction_count == 1
+        and fields
+        and fields.amount
+        and fields.account
+    )
+    authority = (
+        claimed
+        or CLAIM.search(text)
+        or (extraction and "claimed_authority" in extraction.concerns)
+    )
+    mismatch = evidence.claimed_staff is not None and (
+        evidence.status != "staff" or evidence.record_id != evidence.claimed_staff.id
+    )
     if (
-        transfer
-        and (
-            claimed
-            or CLAIM.search(text)
-            or (extraction and "claimed_authority" in extraction.concerns)
+        payment
+        and (mismatch or (evidence.status == "unknown" and authority))
+        and new_destination(
+            text[transfer.start() :] if transfer else text, fields, register
         )
-        and new_destination(text[transfer.start() :], fields, register)
     ):
         evidence.risk = "possible_impersonation"
-        evidence.detail = "An unlisted sender claims internal authority and directs payment to an unregistered payee or destination."
-    elif CHANGE_NOTICE.search(text):
+        evidence.detail = (
+            "The sending contact differs from the claimed staff member's directory contact. "
+            "The payment names an unverified payee or destination."
+            if mismatch
+            else "An unlisted sender claims internal authority and directs payment to an unverified payee or destination."
+        )
+    elif evidence.status == "unknown" and CHANGE_NOTICE.search(text):
         evidence.risk = "unverified_account_change"
         evidence.detail = "An unlisted sender announced an account change. Verify it through a saved company contact."
     return evidence

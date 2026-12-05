@@ -141,3 +141,55 @@ def test_each_trial_starts_at_the_initial_register(tmp_path, monkeypatch):
 
     monkeypatch.setattr(evaluate, "screen", screen_and_mutate)
     evaluate.main(["--offline", "--out", str(tmp_path / "run")])
+
+
+@pytest.mark.parametrize(
+    ("text", "explicit", "expected"),
+    [
+        ("From: 012-000 0111\r\nBody", None, "60120000111"),
+        ("from: Billing@Vendor.Example\nBody", None, "billing@vendor.example"),
+        ("From: forged@example.org\nBody", "known@example.org", "known@example.org"),
+        ("Body\nFrom: forged@example.org", None, None),
+        ("From: call me at +60120000111", None, None),
+        ("From: Name <forged@example.org>", None, None),
+    ],
+)
+def test_fixture_sender_adapter_preserves_source(text, explicit, expected):
+    row = json.loads(evaluate.PILOT.read_bytes())["cases"][0]
+    case = evaluate.Case.model_validate(row | {"text": text, "sender": explicit})
+    assert case.request().sender == explicit
+    assert case.request(trusted_from_header=True).model_dump() == {
+        "channel": case.channel,
+        "sender": expected,
+        "text": text,
+    }
+
+
+def test_trusted_fixture_passes_identical_request_to_both_strategies(
+    tmp_path, monkeypatch
+):
+    row = json.loads(evaluate.PILOT.read_bytes())["cases"][0]
+    row.pop("sender")
+    row["text"] = "From: +60 12-000 0111\n" + row["text"]
+    cases = tmp_path / "cases.json"
+    cases.write_text(json.dumps({"synthetic": True, "cases": [row]}))
+    requests = []
+
+    def capture(request, *args):
+        requests.append(request.model_dump())
+        return {"verdict": "ASK", "model_call": "not_required"}
+
+    monkeypatch.setattr(evaluate, "payguard", capture)
+    monkeypatch.setattr(evaluate, "llm_only", capture)
+    out = tmp_path / "run"
+    evaluate.main(
+        ["--cases", str(cases), "--out", str(out), "--trusted-from-header", "--offline"]
+    )
+    assert (
+        requests
+        == [{"channel": row["channel"], "text": row["text"], "sender": "60120000111"}]
+        * 2
+    )
+    assert (
+        json.loads((out / "manifest.json").read_bytes())["trusted_from_header"] is True
+    )
