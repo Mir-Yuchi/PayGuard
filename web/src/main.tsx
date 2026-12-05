@@ -1,51 +1,90 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/dm-sans/wght.css";
+import "@fontsource-variable/geist/wght.css";
 import "./style.css";
-import { api, ApiError, amount, examples, pathFor, title, verdict } from "./api";
-import type { Action, Inbox, Review, Source } from "./api";
-import { Editor } from "./Editor";
+import { api, ApiError, loadExamples, pathFor } from "./api";
+import type { Action, Autonomy, Example, Inbox, ManualComparison, Review, Source } from "./api";
+import { Editor, CompareForm } from "./Editor";
 import { Recipient } from "./Recipient";
-import { ReviewView } from "./ReviewView";
+import { CheckingView, ReviewView } from "./ReviewView";
+import { Reports } from "./Reports";
+import { ControlRoom, type Observation } from "./ControlRoom";
+import { IconLibrary, Icon } from "./Icons";
+import { Navigation, RequestList, type Tab } from "./Shell";
+import { canCompare, destination, tone } from "./payment";
 
 const blank: Source = { channel: "whatsapp", text: "" };
-const listPath = "/requests?pending=true";
-const readSelected = () => new URLSearchParams(location.search).get("request");
+const listPath = "/requests?pending=false";
 type Form = { source: Source; editing: boolean; key: number };
+
 function App() {
-  const [pending, setPending] = useState<Review[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [current, setCurrent] = useState<Review | null>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [inbox, setInbox] = useState<Inbox | null>(null);
+  const [comparing, setComparing] = useState(false);
+  const [checking, setChecking] = useState<Source | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [queueError, setQueueError] = useState(false);
-  const [queueOpen, setQueueOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("Inbox");
+  const [phoneList, setPhoneList] = useState(false);
+  const [mode, setMode] = useState<Autonomy | null>(null);
+  const [modeHistory, setModeHistory] = useState<Observation[]>([]);
+  const [runningControl, setRunningControl] = useState(false);
+  const [examples, setExamples] = useState<Record<string, Example>>({});
+  const [sequence, setSequence] = useState(0);
+  const [play, setPlay] = useState(false);
+  const expiredCheck = useRef("");
 
-  function show(review: Review) {
-    setCurrent(review); setForm(null); setInbox(null); setQueueOpen(false);
+  function replay() {
+    setPlay(true); setSequence(n => n + 1);
+  }
+  useEffect(() => {
+    if (!play) return;
+    const timer = window.setTimeout(() => setPlay(false), 1650);
+    return () => clearTimeout(timer);
+  }, [play, sequence]);
+
+  function show(review: Review, animate = false) {
+    setCurrent(review); setForm(null); setInbox(null); setComparing(false); setPhoneList(false);
+    if (animate) replay(); else setPlay(false);
     const url = new URL(location.href); url.searchParams.set("request", review.id);
     history.replaceState(null, "", url);
   }
+  function observeMode(value: Autonomy) {
+    setMode(value);
+    setModeHistory(items => items[0]?.mode === value.mode && items[0]?.reason === value.reason ? items :
+      [{ mode: value.mode, at: new Date().toISOString(), reason: value.reason }, ...items]);
+  }
+  async function refreshMode() {
+    try { observeMode(await api<Autonomy>("/autonomy")); } catch { setMode(null); }
+  }
   async function refreshList() {
-    try { setPending(await api<Review[]>(listPath)); setQueueError(false); }
-    catch { setQueueError(true); }
+    await Promise.all([refreshMode(), (async () => {
+      try { setReviews(await api<Review[]>(listPath)); setQueueError(false); } catch { setQueueError(true); }
+    })()]);
   }
   async function start() {
     setBusy(true); setError("");
     try {
-      const reviews = await api<Review[]>(listPath);
-      setPending(reviews); setQueueError(false);
-      const selected = readSelected();
+      const [items, drafts] = await Promise.all([api<Review[]>(listPath), loadExamples().catch(() => ({} as Record<string, Example>)), refreshMode()]);
+      setReviews(items); setExamples(drafts); setQueueError(false);
+      const selected = new URLSearchParams(location.search).get("request");
       if (selected) {
         try { show(await api<Review>("/requests/" + encodeURIComponent(selected))); return; }
-        catch (exc) { if (!(exc instanceof ApiError) || exc.status !== 404) throw exc; }
+        catch (exc) { if (!(exc instanceof ApiError) || ![404, 422].includes(exc.status)) throw exc; }
       }
-      if (reviews.length) { show(reviews.find(r => r.source.text === examples[0].source.text) || reviews[0]); return; }
-      const opening = await api<Review>("/requests", examples[0].source);
-      show(opening); await refreshList();
+      const pending = items.filter(r => r.state === "approved" || r.state === "screened");
+      const opening = pending.find(r => r.result.reasons.some(reason => reason.code === "possible_impersonation")) || pending[0];
+      if (opening || items.length) show(opening || items[0]);
+      else if (drafts.owner) {
+        setChecking(drafts.owner.value);
+        show(await api<Review>("/requests", drafts.owner.value), true);
+        await refreshList();
+      } else edit(blank);
     } catch (exc) { setError((exc as Error).message); }
-    finally { setBusy(false); }
+    finally { setChecking(null); setBusy(false); }
   }
   useEffect(() => { void start(); }, []);
   async function run(task: () => Promise<void>) {
@@ -55,66 +94,129 @@ function App() {
     catch (exc) {
       if (exc instanceof ApiError && exc.status === 409 && current) {
         try { show(await api<Review>(pathFor(current))); await refreshList(); }
-        catch { setInbox(null); setForm(null); setCurrent(null); }
-        setError("This request changed or the action expired. Review its current state before continuing.");
+        catch { setInbox(null); setForm(null); setComparing(false); setCurrent(null); }
+        setError(exc.message.replace(/[.]$/, "") + ". Review the current request before continuing.");
       } else setError((exc as Error).message);
-    } finally { setBusy(false); }
+    } finally { setChecking(null); setBusy(false); }
   }
   function edit(source: Source, editing = false) {
-    setError(""); setInbox(null); setQueueOpen(false); setForm({ source, editing, key: Date.now() });
+    setError(""); setPlay(false); setInbox(null); setComparing(false); setPhoneList(false);
+    setForm({ source, editing, key: Date.now() });
   }
   function openReview(review: Review) {
-    void run(async () => { show(await api<Review>(pathFor(review))); await refreshList(); });
-  }
-  function submit(source: Source) {
     void run(async () => {
-      const review = form?.editing && current
-        ? await api<Review>(pathFor(current) + "/edit", { ...source, revision: current.revision })
+      const next = await api<Review>(pathFor(review));
+      const changed = current?.id === next.id && (next.result.verdict !== current.result.verdict || next.revision !== current.revision);
+      if (tab !== "Approved") setTab("Inbox");
+      show(next, changed); await refreshList();
+    });
+  }
+  function submit(source: Source, editing = form?.editing) {
+    void run(async () => {
+      setChecking(source);
+      const review = editing && current ? await api<Review>(pathFor(current) + "/edit", { ...source, revision: current.revision })
         : await api<Review>("/requests", source);
-      show(review); await refreshList();
+      setTab("Inbox"); show(review, true); await refreshList();
     });
   }
   function action(kind: Action) {
     if (!current) return;
+    if (kind === "manual_compare") { setPlay(false); setComparing(true); return; }
     void run(async () => {
-      show(await api<Review>(pathFor(current) + "/" + kind, { revision: current.revision }));
+      show(await api<Review>(pathFor(current) + "/" + kind, { revision: current.revision })); await refreshList();
+    });
+  }
+  function control(simulate: boolean) {
+    void run(async () => {
+      setRunningControl(true);
+      try { observeMode(await api<Autonomy>("/autonomy/control-run", { simulate_outage: simulate })); }
+      finally { setRunningControl(false); }
+      if (current) show(await api<Review>(pathFor(current)), true);
+      await refreshList();
+    });
+  }
+  function compare(values: ManualComparison) {
+    if (!current) return;
+    void run(async () => {
+      try {
+        show(await api<Review>(pathFor(current) + "/manual-compare", { revision: current.revision, ...values }));
+      } catch (exc) {
+        if (!(exc instanceof ApiError) || exc.status !== 409) throw exc;
+        const latest = await api<Review>(pathFor(current));
+        if (latest.revision !== current.revision || !canCompare(latest)) show(latest);
+        setError(exc.message);
+      }
       await refreshList();
     });
   }
   function openInbox() {
     if (!current?.challenge) return;
     const id = current.challenge.id;
-    void run(async () => setInbox(await api<Inbox>("/demo/inbox/" + encodeURIComponent(id))));
+    void run(async () => { setPlay(false); setInbox(await api<Inbox>("/demo/inbox/" + encodeURIComponent(id))); });
   }
   function reply(answer: "confirm" | "deny") {
     if (!current?.challenge || !inbox) return;
     const payload = { revision: current.revision, challenge_id: current.challenge.id, code: inbox.code, answer };
-    void run(async () => { show(await api<Review>(pathFor(current) + "/mock-reply", payload)); await refreshList(); });
+    void run(async () => { show(await api<Review>(pathFor(current) + "/mock-reply", payload), true); await refreshList(); });
   }
-  return <><header className="topbar"><div className="topbar-inner"><div className="brand"><i aria-hidden="true"/>PayGuard</div>
-    <span className="mode">{inbox ? "Recipient inbox" : "Bookkeeper workspace"}</span>
-    <span className="company">Contoh Demo Sdn Bhd</span><button className="queue-toggle" aria-controls="queue" aria-expanded={queueOpen} onClick={() => setQueueOpen(!queueOpen)}>Queue</button></div></header>
-    <div className="layout"><aside id="queue" className={"rail" + (queueOpen ? " is-open" : "")}><div className="rail-top"><h2>Work queue</h2>
-      <button className="new" disabled={busy || !!inbox} onClick={() => edit(blank)}><span>+</span> New request</button></div>
-      <div className="rail-label">Needs action <span>{pending.length}</span></div>
-      <nav className="queue" aria-label="Pending requests">
-        {pending.map(item => <button key={item.id} disabled={busy || !!inbox} onClick={() => openReview(item)} aria-current={current?.id === item.id && !form ? "page" : undefined}>
-          <span className={"dot tone-" + (item.result.verdict || "unknown")}/><span><b>{title(item)}</b><small>{amount(item)} · {verdict(item)}</small></span></button>)}
-        {!pending.length && <p className="quiet">{busy ? "Loading requests…" : queueError ? "Queue unavailable" : "No pending requests"}</p>}
-        {queueError && <button className="link" disabled={busy} onClick={() => void refreshList()}>Reload queue</button>}
-      </nav>
-      <div className="rail-label examples-label">Open examples</div>
-      <div className="examples">{examples.map(example => <button key={example.label} disabled={busy || !!inbox} onClick={() => edit(example.source)}>
-        <b>{example.label}</b><small>{example.note}</small></button>)}</div>
-      <p className="demo-note"><span aria-hidden="true"/>Demo workspace<br/>Synthetic data · simulated payments</p>
-    </aside>
-    <main aria-busy={busy}>{error && <p className="error" role="alert">{error}</p>}
-      {form ? <Editor key={form.key} initial={form.source} revision={form.editing ? current?.revision : undefined} busy={busy} onSave={submit} onCancel={current ? () => { setForm(null); setError(""); } : undefined}/>
-      : inbox && current ? <Recipient review={current} inbox={inbox} busy={busy} onReply={reply} onReturn={() => { setInbox(null); setError(""); }}/>
-      : current ? <ReviewView key={current.id + current.revision + current.state} review={current} busy={busy} onEdit={() => edit(current.source, true)} onAction={action} onRefresh={() => openReview(current)} onInbox={openInbox} onCopy={() => edit(current.source)}/>
-      : <section className="empty"><h1>{busy ? "Opening payment review…" : "Open payment review"}</h1>
+  function selectTab(next: Tab) {
+    if (next === "Approved" || next === "Inbox") {
+      const eligible = reviews.filter(r => r.state === "approved" || r.state === (next === "Approved" ? "released" : "screened"));
+      const selected = eligible.find(r => r.id === current?.id) || eligible[0];
+      if (selected) show(selected);
+      else setCurrent(null);
+    }
+    setTab(next); setPlay(false); setForm(null); setComparing(false); setError("");
+    setPhoneList(next === "Inbox" || next === "Approved");
+    void refreshList();
+  }
+
+  useEffect(() => {
+    const ch = current?.challenge;
+    if (!current || ch?.status !== "pending" || busy || form || comparing || (tab !== "Inbox" && tab !== "Approved") || expiredCheck.current === ch.id) return;
+    const timer = window.setTimeout(() => { expiredCheck.current = ch.id; openReview(current); }, Math.max(0, Date.parse(ch.expires_at) - Date.now() + 200));
+    return () => clearTimeout(timer);
+  }, [current, busy, form, comparing, tab]);
+
+  const held = reviews.find(canCompare);
+  const overview = (tab !== "Inbox" && tab !== "Approved") && !form && !inbox;
+  const detail = current && !form && !inbox && !comparing && !checking && !overview;
+  const locked = busy || !!inbox;
+  const openCount = reviews.filter(r => r.state === "approved" || r.state === "screened").length;
+  const suppliers = new Map(reviews.slice().reverse().flatMap(r => r.result.supplier ? [[r.result.supplier.id, r.result.supplier] as const] : []));
+  return <><IconLibrary/><div className={"app" + (play && detail ? " play" : "")} data-view={phoneList ? "list" : "detail"} data-section={tab.toLowerCase()} data-autopilot={mode?.mode === "supervised" ? "paused" : undefined}>
+    <Navigation selected={tab} count={openCount} mode={mode} disabled={locked} onTab={selectTab}/>
+    <RequestList reviews={reviews} tab={tab} current={detail ? current.id : undefined} busy={locked} queueError={queueError}
+      onNew={() => edit(blank)} onSelect={openReview} onReload={() => void refreshList()}/>
+    <main className="detail" data-state={detail ? tone(current) : "neutral"} aria-label={overview ? tab : "Selected request"} key={sequence}>
+      {mode?.mode === "supervised" && detail && <aside className="mode-banner" role="status"><span className="mode-banner-icon"><Icon name="hold"/></span>
+        <p><b>Autopilot paused.</b> {mode.recovery_requirement || "Eligible payments require a manual comparison."}</p></aside>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {checking && <CheckingView source={checking} previous={form?.editing || (!form && current) ? current : null}/>}
+      {form && <div hidden={!!checking} className="form-wrap">
+        <Editor key={form.key} initial={form.source} previous={form.editing && current ? current : undefined} busy={busy} onSave={submit}
+          onCancel={() => { setForm(null); setError(""); if (!current) setPhoneList(true); }}/>
+        {!form.editing && Object.keys(examples).length > 0 && <section className="examples"><h2>Open examples</h2>
+          {Object.entries(examples).map(([id, example]) => <button disabled={busy} key={id} onClick={() => edit(example.value)}>{example.summary}</button>)}</section>}
+      </div>}
+      {inbox && current && <Recipient review={current} inbox={inbox} busy={busy} onReply={reply} onReturn={() => { setInbox(null); setError(""); }}/>}
+      {comparing && current && <CompareForm review={current} busy={busy} onSave={compare} onCancel={() => setComparing(false)}/>}
+      {detail && <ReviewView key={current.id + current.revision + current.state} review={current} busy={busy} onEdit={() => edit(current.source, true)}
+        onAction={action} onInbox={openInbox} onRefresh={() => openReview(current)} onRetry={() => submit(current.source, true)}
+        onControl={control} onCopy={() => edit(current.source)} onReplay={replay} backLabel={tab === "Approved" ? "Approved" : "Inbox"} onBack={() => selectTab(tab)}/>}
+      {overview && tab === "Reports" && <Reports onBack={() => selectTab("Control room")}/>}
+      {overview && tab === "Control room" && <ControlRoom mode={mode} history={modeHistory} busy={busy} running={runningControl} onRun={control} onRefresh={() => void refreshMode()}
+        onHeld={held ? () => openReview(held) : undefined} onReports={() => selectTab("Reports")}/>}
+      {overview && tab === "Suppliers" && <section className="overview"><h1>{tab}</h1>
+          <p className="inbox-sub">Company records attached to reviewed requests</p>
+          {!suppliers.size && <p>No supplier records in these requests.</p>}
+          {[...suppliers.values()].map(s => <section className="workflow-panel" key={s.id}><h3>{s.name}</h3>
+            <p>{destination(s.bank, s.account, true)}</p><p>{[s.phone, s.email].filter(Boolean).join(" · ")}</p></section>)}
+      </section>}
+      {!current && !checking && !form && !overview && tab === "Approved" && <p className="inbox-empty">No approved request selected.</p>}
+      {!current && !checking && !form && !overview && tab !== "Approved" && <section className="empty"><h1>{busy ? "Opening payment review…" : "Open payment review"}</h1>
         {!busy && <button className="primary" onClick={() => void start()}>Retry connection</button>}</section>}
-      {busy && current && <div className="progress" role="status">Updating review…</div>}
-    </main></div></>;
+    </main>
+  </div></>;
 }
 createRoot(document.getElementById("root")!).render(<App/>);
