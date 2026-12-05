@@ -280,3 +280,18 @@ def test_sdk_configuration_failure_is_identifiable_without_logging_details(
     assert extraction.model_extract("private raw message", "email") is None
     assert "configuration" in caplog.text.lower()
     assert "private raw" not in caplog.text
+
+
+def test_manglish_confidentiality_changes_verdict_with_same_destination_and_amount(sdk):
+    fields = FIELDS | {"invoice": "INV-2148"}
+    request = (
+        "Salam, tolong bayar RM4,800 untuk invois INV-2148 dari Meranti Office Supply "
+        "ke akaun Maybank 0012 3400 7841 ya."
+    )
+    answer(sdk, fields)
+    clean = run_message(request)
+    answer(sdk, fields, concerns=["secrecy"])
+    private = run_message(request + " Biar urusan ni antara kita berdua saja.")
+    assert clean["fields"] == private["fields"]
+    assert (clean["verdict"], private["verdict"]) == ("ACT", "BLOCK")
+    assert "verification_suppressed" in {r["code"] for r in private["reasons"]}

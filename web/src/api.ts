@@ -47,6 +47,7 @@ export interface Review {
   approval_revision: number | null;
   receipt_id: string | null;
   available_actions: Action[];
+  verification_reuse_count: number | null;
   last_change: string | null;
 }
 export type Inbox = { code: string; contact: string };
@@ -82,6 +83,10 @@ export const examples = [
   { label: "New payee", note: "Pandan Print · RM1,800", source: {
     channel: "email", sender: "aina@contoh.example",
     text: "Please pay Pandan Print Studio RM1,800 for INV-2080 to Demo Bank account 0000 1234 4567.",
+  } },
+  { label: "Manglish WhatsApp", note: "Meranti · RM4,800", source: {
+    channel: "whatsapp", sender: "+60 10 000 0202",
+    text: "Salam, tolong bayar RM4,800 untuk invois INV-2148 dari Meranti Office Supply ke akaun Maybank 0012 3400 7841 ya. Biar urusan ni antara kita berdua saja.",
   } },
 ] as const satisfies { label: string; note: string; source: Source }[];
 export const channels: Record<Channel, string> = { whatsapp: "WhatsApp", email: "Email", sms: "SMS", invoice: "Invoice" };

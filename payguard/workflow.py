@@ -71,6 +71,7 @@ class Review(BaseModel):
     approval_revision: int | None
     receipt_id: UUID | None
     available_actions: list[str]
+    verification_reuse_count: int | None
     last_change: str | None
 
 
@@ -262,6 +263,11 @@ def view(store, record):
         ),
         result=result,
         available_actions=actions,
+        verification_reuse_count=(
+            store.verification_reuse_count(result.supplier.verification_id)
+            if result.supplier and result.supplier.verification_id
+            else None
+        ),
         challenge=Challenge(**record.challenge.model_dump())
         if record.challenge
         else None,
@@ -277,8 +283,17 @@ def finish_check(request_id, revision, source):
             raise HTTPException(409, "Request is closed")
         record.method = method
         record.extraction = extraction
-        start_challenge(store, record, current_result(store, record))
-        store.save(record, "screened")
+        result = current_result(store, record)
+        start_challenge(store, record, result)
+        store.save(
+            record,
+            "screened",
+            reused_verification_id=(
+                result.supplier.verification_id
+                if result.verdict == "ACT" and result.supplier
+                else None
+            ),
+        )
         return view(store, record)
 
 

@@ -312,3 +312,37 @@ def test_stateless_screen_uses_latest_verified_company_record(api):
         ok(api.post("/screen", json=source("INV-2119", account=SAVED)))["verdict"]
         == "ASK"
     )
+
+
+def test_verification_reuse_counts_distinct_screened_requests(api):
+    first = create(api, account=CHANGED)
+    confirmed = ok(
+        action(api, first, "mock-reply", **reply_body(api, first, "confirm"))
+    )
+    assert confirmed["verification_reuse_count"] == 0
+    original_edit = ok(
+        action(api, confirmed, "edit", **source(invoice="INV-2199", account=CHANGED))
+    )
+    assert original_edit["verification_reuse_count"] == 0
+
+    eligible = create(api, invoice="INV-2200", account=CHANGED)
+    assert eligible["verification_reuse_count"] == 1
+    assert ok(api.get(f"/requests/{eligible['id']}"))["verification_reuse_count"] == 1
+    revised = ok(
+        action(api, eligible, "edit", **source(invoice="INV-2201", account=CHANGED))
+    )
+    assert revised["verification_reuse_count"] == 1
+    expensive = create(api, invoice="INV-2202", account=CHANGED, amount="9,000")
+    assert expensive["result"]["verdict"] == "ASK"
+    assert expensive["verification_reuse_count"] == 1
+    assert (
+        create(api, invoice="INV-2203", account=CHANGED)["verification_reuse_count"]
+        == 2
+    )
+    replacement = create(api, invoice="INV-2204", account=SAVED)
+    reconfirmed = ok(
+        action(
+            api, replacement, "mock-reply", **reply_body(api, replacement, "confirm")
+        )
+    )
+    assert reconfirmed["verification_reuse_count"] == 0

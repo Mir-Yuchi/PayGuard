@@ -14,7 +14,7 @@ function Status({ review }: { review: Review }) {
   const text = state === "released" ? "Released" : state === "approved" ? "Approved"
     : state === "rejected" ? "Closed" : result.verdict === "BLOCK" ? "Blocked"
     : result.verdict === "ASK" ? "On hold" : result.verdict === "ACT" ? "Eligible" : "Unverified";
-  return <span className="status"><i aria-hidden="true"/>{text}</span>;
+  return <span className="status"><i aria-hidden="true"/>{text}{state === "screened" && result.verdict && <> · {result.verdict}</>}</span>;
 }
 function Comparison({ review }: { review: Review }) {
   const { fields, supplier, reasons } = review.result;
@@ -36,6 +36,7 @@ function Comparison({ review }: { review: Review }) {
     {fields?.invoice && <div className="footnote">Invoice <b>{fields.invoice}</b>{fields.order_ref && <> · Purchase order <b>{fields.order_ref}</b></>}</div>}
     {supplier?.verified_at && <p className="footnote">Destination verified by {supplier.verification_source || "saved contact"} on <b>{time(supplier.verified_at)}</b>.
       {supplier.trust_ceiling_sen != null && <> Verified up to <b>{money(supplier.trust_ceiling_sen / 100)}</b>.</>}</p>}
+    {review.verification_reuse_count != null && <p className="footnote">Subsequent requests cleared using this verification: <b>{review.verification_reuse_count}</b>.</p>}
   </section>;
 }
 export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh, onCopy }: {

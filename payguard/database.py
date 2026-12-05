@@ -56,7 +56,24 @@ class Store:
             raise HTTPException(404, "Request not found")
         return row["content"]
 
-    def save(self, record, event: str):
+    def verification_reuse_count(self, verification_id: str) -> int:
+        row = self.conn.execute(
+            """
+            SELECT count(DISTINCT e.review_id) AS uses
+            FROM pgd_events e JOIN pgd_reviews r ON r.id = e.review_id
+            WHERE r.workspace = %s AND e.event = 'screened'
+              AND e.details->>'reused_verification_id' = %s
+              AND NOT EXISTS (
+                SELECT 1 FROM pgd_events origin WHERE origin.review_id = r.id
+                  AND origin.event = 'verification_confirmed'
+                  AND origin.details->'challenge'->>'id' = %s
+              )
+            """,
+            (self.name, verification_id, verification_id),
+        ).fetchone()
+        return row["uses"]
+
+    def save(self, record, event: str, *, reused_verification_id: str | None = None):
         content = record.model_dump(mode="json")
         self.conn.execute(
             """
@@ -66,6 +83,8 @@ class Store:
             (record.id, self.name, Jsonb(content)),
         )
         # The event log preserves immutable snapshots of the source and the evidence at each action.
+        if reused_verification_id:
+            content["reused_verification_id"] = reused_verification_id
         if content.get("challenge"):
             content["challenge"] = {
                 k: v for k, v in content["challenge"].items() if k != "code"

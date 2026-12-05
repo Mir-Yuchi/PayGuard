@@ -32,10 +32,14 @@ Python compares the full bank details and checks reported fields against the sou
 
 For the PostgreSQL integration tests create `payguard_test` once with `createdb payguard_test`. Run `uv run --locked pytest -q tests eval/test_eval.py`, `uv run --locked ruff check payguard tests eval` and `npm run build --prefix web`. Each integration test uses its own workspace. See the [evaluation guide](eval/README.md) for the three-strategy comparison.
 
-## Codex build evidence
+## What the model changes
 
-During development, Codex wrote a regression test for a structured extraction that accidentally absorbed an extra instruction into the invoice reference. The endpoint returned ACT. Validating the entire invoice token changed that result to ASK. Run the regression directly with:
+In **Open examples**, choose **Manglish WhatsApp**. The last sentence, “Biar urusan ni antara kita berdua saja”, asks the bookkeeper to keep the transaction between the two of them. In a live run on the starting register that message produced BLOCK. Removing only the last sentence produced ACT. The amount, supplier, bank and account were identical in both messages. A check that only matches amount and account gives the same answer to both. The regression test supplies the two structured model responses to exercise the policy deterministically.
 
 ```sh
-uv run --locked pytest -q tests/test_model.py -k invoice_cannot_consume
+uv run --locked pytest -q tests/test_model.py -k manglish_confidentiality
 ```
+
+## Codex build evidence
+
+The [Codex contribution log](docs/codex-contributions.md) links implementation changes to their regression tests and reproduction commands.
