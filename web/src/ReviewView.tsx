@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from "react";
 import { amount, channels, money, time } from "./api";
 import type { Action, Review, Source } from "./api";
 import { Icon } from "./Icons";
-import { canCompare, comparison, destination, explanation, status, tone } from "./payment";
+import { awaitsVerification, canCompare, comparison, destination, explanation, reusedSupplierReply, status, tone } from "./payment";
 import type { Finding, Tone } from "./payment";
 import { AccountFacts } from "./PaymentFacts";
 import { SourceThread } from "./SourceThread";
@@ -50,8 +50,9 @@ function Provenance({ review }: { review: Review }) {
   const supplier = review.result.supplier;
   if (!supplier?.verified_at) return null;
   return <div className="provenance">
-    <p className="provenance-line"><strong>Account verified by {supplier.verification_source || "saved contact"}</strong> on {time(supplier.verified_at)}.</p>
-    {review.verification_reuse_count != null && <p className="provenance-line">Subsequent requests cleared with this verification: <strong>{review.verification_reuse_count}</strong>.</p>}
+    {reusedSupplierReply(review) ? <p className="provenance-line"><strong>Verified by supplier reply · reused</strong></p>
+      : <p className="provenance-line"><strong>Account verified by {supplier.verification_source || "saved contact"}</strong> on {time(supplier.verified_at)}.</p>}
+    {review.verification_reuse_count != null && <p className="provenance-line">Checks saved: <strong>{review.verification_reuse_count}</strong>.</p>}
     {supplier.trust_ceiling_sen != null && <p>Verified up to {money(supplier.trust_ceiling_sen / 100)} per payment.</p>}
   </div>;
 }
@@ -74,7 +75,7 @@ export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh,
   const closed = review.state === "released" || review.state === "rejected";
   const claim = result.sender.claimed_staff;
   const rows = comparison(review);
-  const pending = challenge?.status === "pending" && !closed;
+  const pending = challenge && awaitsVerification(review);
   const escalate = result.next_action === "escalate" && !closed;
   const state = tone(review);
   const changed = result.reasons.some(r => r.code === "destination_changed" || r.code === "denied_destination");
@@ -141,7 +142,7 @@ export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh,
           <p className="demo-hint">Run the live controls or simulate a model outage in this workspace.</p>
           <div className="demo-actions"><button disabled={busy} className="btn-demo" onClick={() => onControl(false)}>Run live controls</button>
             <button disabled={busy} className="btn-demo" onClick={() => onControl(true)}>Simulate outage</button></div></aside>}
-        {challenge && challenge.status !== "pending" && <p className="change">{challenge.role === "owner" ? "Owner" : "Supplier"} verification {challenge.status} · {challenge.contact}</p>}
+        {challenge && challenge.status !== "pending" && !reusedSupplierReply(review) && <p className="change">{challenge.role === "owner" ? "Owner" : "Supplier"} verification {challenge.status} · {challenge.contact}</p>}
       </div>
       <div className="context"><Checks rows={rows} state={state}/>
         <SourceThread rows={rows} review={review} busy={busy} onEdit={state !== "ready" && actions.includes("edit") ? onEdit : undefined}/>

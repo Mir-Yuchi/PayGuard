@@ -18,6 +18,17 @@ export function canCompare(review: Review) {
     && (review.available_actions.includes("manual_compare") || review.result.next_action === "manual_compare");
 }
 
+export function reusedSupplierReply({ result, challenge }: Review) {
+  const supplier = result.supplier;
+  return result.verdict === "ACT" && supplier?.verification_source === "supplier"
+    && !!supplier.verification_id && supplier.verification_id !== challenge?.id;
+}
+
+export function awaitsVerification(review: Review) {
+  return review.state === "screened" && review.result.verdict === "ASK"
+    && review.challenge?.status === "pending" && !review.available_actions.includes("manual_compare");
+}
+
 export function status(review: Review) {
   if (review.state === "released") return "Demo payment released";
   if (review.state === "rejected") return "Request rejected";
@@ -32,10 +43,11 @@ export function queueNote(review: Review) {
   if (result.sender.claimed_staff && result.reasons.some(r => r.code === "possible_impersonation")) {
     return "Signed as " + (result.sender.claimed_staff.role === "owner" ? "the owner" : result.sender.claimed_staff.name);
   }
+  if (reusedSupplierReply(review)) return "Supplier verification reused";
   if (challenge?.status === "denied") return "Destination denied";
   if (challenge?.status === "expired") return "Verification expired";
   if (challenge?.status === "confirmed") return (challenge.role === "supplier" ? "Supplier" : "Owner") + " verified";
-  if (challenge?.status === "pending") return (last_change?.startsWith("Approval removed") ? "Approval removed · " : "") + "Awaiting " + challenge.role;
+  if (challenge && awaitsVerification(review)) return (last_change?.startsWith("Approval removed") ? "Approval removed · " : "") + "Awaiting " + challenge.role;
   if (result.reasons.some(r => r.code === "denied_destination")) return "Destination on hold";
   if (last_change?.startsWith("Approval removed")) return "Approval removed";
   return "Revision " + revision;
@@ -60,14 +72,14 @@ export function explanation(review: Review) {
   }
   if (challenge?.status === "denied") return "The " + challenge.role + " denied the payment details.";
   if (result.verdict === "BLOCK" || result.verdict === null) return result.reasons[0]?.detail || "Review the screening evidence.";
-  if (challenge?.status === "expired") return "The verification expired. This payment is on hold.";
+  if (challenge?.status === "expired" && result.verdict === "ASK") return "The verification expired. This payment is on hold.";
   if (result.reasons.some(r => r.code === "supervised_mode")) {
     return review.available_actions.includes("approve") ? "Manual comparison complete. Approve this revision to continue."
       : "This payment needs a manual comparison while autopilot is paused.";
   }
   if (result.reasons.some(r => r.code === "destination_changed")) return "The bank account is different from the one on file.";
   if (challenge?.status === "confirmed" && result.verdict === "ACT") return "The " + challenge.role + " confirmed the destination from their saved contact.";
-  if (challenge?.status === "pending") return "The " + challenge.role + " needs to verify this destination.";
+  if (challenge && awaitsVerification(review)) return "The " + challenge.role + " needs to verify this destination.";
   return result.reasons[0]?.detail || "Review the source and company record.";
 }
 

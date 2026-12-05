@@ -11,7 +11,7 @@ import { Reports } from "./Reports";
 import { ControlRoom } from "./ControlRoom";
 import { IconLibrary, Icon } from "./Icons";
 import { Navigation, RequestList, type Tab } from "./Shell";
-import { canCompare, destination, tone } from "./payment";
+import { awaitsVerification, canCompare, destination, tone } from "./payment";
 
 const blank: Source = { channel: "whatsapp", text: "" };
 const listPath = "/requests?pending=false";
@@ -177,7 +177,7 @@ function App() {
 
   useEffect(() => {
     const ch = current?.challenge;
-    if (!current || ch?.status !== "pending" || busy || form || comparing || (tab !== "Inbox" && tab !== "Approved") || expiredCheck.current === ch.id) return;
+    if (!current || !ch || !awaitsVerification(current) || busy || form || comparing || (tab !== "Inbox" && tab !== "Approved") || expiredCheck.current === ch.id) return;
     const timer = window.setTimeout(() => { expiredCheck.current = ch.id; openReview(current); }, Math.max(0, Date.parse(ch.expires_at) - Date.now() + 200));
     return () => clearTimeout(timer);
   }, [current, busy, form, comparing, tab]);

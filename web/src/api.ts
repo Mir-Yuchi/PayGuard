@@ -7,6 +7,7 @@ export interface Supplier extends Contact {
   account: string;
   amount_min?: number | string;
   amount_max?: number | string;
+  verification_id?: string | null;
   verified_at?: string | null;
   verification_source?: string | null;
   trust_ceiling_sen?: number | null;

@@ -45,6 +45,8 @@ async function seed(apiUrl) {
   const meranti = inputs.supplier.value;
   const changed = meranti.text.replace(/7841(\.?\s*)$/, "7847$1");
   if (changed === meranti.text) throw new Error("The supplier example no longer ends in 7841.");
+  const followUp = changed.replace(/RM4,800 for INV-1048\b/, "RM3,200 for INV-1049");
+  if (followUp === changed) throw new Error("The supplier example no longer includes invoice INV-1048 for RM4,800.");
 
   const cases = [
     {
@@ -57,14 +59,15 @@ async function seed(apiUrl) {
       verdict: "ACT",
       amount: 1_240_000,
     },
-    { name: "Meranti", source: { ...meranti, text: changed }, verdict: "ASK", amount: 480_000 },
+    { name: "Meranti", source: { ...meranti, text: changed }, verdict: "ASK", amount: 480_000, supplierChallenge: true },
+    { name: "Meranti follow-up", source: { ...meranti, text: followUp }, verdict: "ASK", amount: 320_000, supplierChallenge: true },
     { name: "Owner impersonation", source: inputs.owner.value, verdict: "BLOCK", amount: 9_500_000 },
   ];
 
   for (const item of cases) {
     const review = await request("/requests", item.source);
     if (review.result.verdict !== item.verdict || review.result.amount_sen !== item.amount ||
-      (item.name === "Meranti" && review.challenge?.role !== "supplier")) {
+      (item.supplierChallenge && review.challenge?.role !== "supplier")) {
       throw new Error(item.name + " returned " + (review.result.verdict ?? "no verdict") +
         " or unexpected payment evidence. Inspect the API configuration before retrying.");
     }
