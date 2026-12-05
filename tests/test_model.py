@@ -9,6 +9,9 @@ from openai import APITimeoutError
 from payguard import extraction
 from payguard.main import app
 
+pytestmark = pytest.mark.usefixtures("snapshot_screening")
+
+
 client = TestClient(app)
 FREE_TEXT = "Invoice INV-1048 from Meranti Office Supply. Please transfer RM4,800 to Maybank account 0012 3400 7841."
 FIELDS = {

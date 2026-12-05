@@ -1,0 +1,101 @@
+"""Local demo workspace with serialized registry updates and an append-only event log."""
+
+import os
+from contextlib import contextmanager
+from functools import lru_cache
+
+import psycopg
+from fastapi import HTTPException
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+from .screening import Register, read_register
+
+
+@lru_cache(maxsize=8)
+def initialize(dsn: str):
+    with psycopg.connect(dsn) as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(72846219)")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS pgd_workspaces (
+                name text PRIMARY KEY, registry jsonb NOT NULL
+            )""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS pgd_reviews (
+                id uuid PRIMARY KEY, workspace text NOT NULL REFERENCES pgd_workspaces,
+                content jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+            )""")
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS pgd_reviews_workspace ON pgd_reviews(workspace, created_at)""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS pgd_events (
+                id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, review_id uuid NOT NULL REFERENCES pgd_reviews,
+                revision int NOT NULL, event text NOT NULL, details jsonb NOT NULL,
+                created_at timestamptz NOT NULL DEFAULT now()
+            )""")
+
+
+class Store:
+    def __init__(self, conn, name, register):
+        self.conn = conn
+        self.name = name
+        self.register: Register = register
+
+    def save_registry(self):
+        self.conn.execute(
+            "UPDATE pgd_workspaces SET registry=%s WHERE name=%s",
+            (Jsonb(self.register.model_dump(mode="json")), self.name),
+        )
+
+    def get(self, review_id):
+        row = self.conn.execute(
+            "SELECT content FROM pgd_reviews WHERE workspace=%s AND id=%s",
+            (self.name, review_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Request not found")
+        return row["content"]
+
+    def save(self, record, event: str):
+        content = record.model_dump(mode="json")
+        self.conn.execute(
+            """
+            INSERT INTO pgd_reviews (id, workspace, content) VALUES (%s,%s,%s)
+            ON CONFLICT (id) DO UPDATE SET content=EXCLUDED.content WHERE pgd_reviews.workspace=EXCLUDED.workspace
+        """,
+            (record.id, self.name, Jsonb(content)),
+        )
+        # The event log preserves immutable snapshots of the source and the evidence at each action.
+        if content.get("challenge"):
+            content["challenge"] = {
+                k: v for k, v in content["challenge"].items() if k != "code"
+            }
+        self.conn.execute(
+            "INSERT INTO pgd_events (review_id,revision,event,details) VALUES (%s,%s,%s,%s)",
+            (record.id, record.revision, event, Jsonb(content)),
+        )
+
+
+@contextmanager
+def transaction():
+    dsn = os.getenv("PAYGUARD_DATABASE_URL", "dbname=payguard_demo")
+    name = os.getenv("PAYGUARD_WORKSPACE", "demo")
+    try:
+        initialize(dsn)
+        with psycopg.connect(dsn, row_factory=dict_row) as conn:
+            lock = "SELECT registry FROM pgd_workspaces WHERE name=%s FOR UPDATE"
+            row = conn.execute(lock, (name,)).fetchone()
+            if row is None:
+                seed = read_register()
+                if seed is None:
+                    raise HTTPException(503, "Company register unavailable")
+                conn.execute(
+                    """
+                    INSERT INTO pgd_workspaces(name,registry) VALUES (%s,%s) ON CONFLICT DO NOTHING
+                """,
+                    (name, Jsonb(seed.model_dump(mode="json"))),
+                )
+                row = conn.execute(lock, (name,)).fetchone()
+            yield Store(conn, name, Register.model_validate(row["registry"]))
+    except psycopg.OperationalError:
+        raise HTTPException(503, "Demo PostgreSQL is unavailable") from None

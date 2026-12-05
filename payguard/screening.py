@@ -54,6 +54,10 @@ class Supplier(Destination):
     phone: str | None = None
     email: str | None = None
     aliases: list[str] = Field(default_factory=list)
+    verification_id: str | None = None
+    verified_at: str | None = None
+    verification_source: str | None = None
+    trust_ceiling_sen: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def check_range(self):
@@ -307,6 +311,17 @@ def screen(
             order_used = approved_order_matches(
                 text, fields.order_ref, supplier.id, amount, register.approved_orders
             )
+            if (
+                supplier.trust_ceiling_sen is not None
+                and amount is not None
+                and amount > supplier.trust_ceiling_sen
+            ):
+                holds.append(
+                    Reason(
+                        code="owner_limit",
+                        detail="This amount exceeds the owner's independently verified limit.",
+                    )
+                )
             if (
                 not order_used
                 and amount is not None

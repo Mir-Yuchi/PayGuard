@@ -7,6 +7,9 @@ from fastapi.testclient import TestClient
 from payguard import extraction
 from payguard.main import app
 
+pytestmark = pytest.mark.usefixtures("snapshot_screening")
+
+
 client = TestClient(app)
 CLEAN = "Please pay Meranti Office Supply RM4,800 for INV-1048 to Maybank account 0012 3400 7841."
 REGISTRY = Path(__file__).resolve().parents[1] / "data" / "company.json"

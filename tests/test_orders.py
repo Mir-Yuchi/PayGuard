@@ -26,6 +26,9 @@ ORDER = {
 }
 
 
+pytestmark = pytest.mark.usefixtures("snapshot_screening")
+
+
 @pytest.mark.parametrize(
     ("old", "new", "overrides", "verdict", "code"),
     [

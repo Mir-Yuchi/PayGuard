@@ -6,6 +6,8 @@ from payguard.main import SUPPLIER_REQUEST, app
 from payguard.screening import Register
 from payguard.senders import assess_sender
 
+pytestmark = pytest.mark.usefixtures("snapshot_screening")
+
 
 @pytest.fixture
 def register():

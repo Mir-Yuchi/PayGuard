@@ -1,10 +1,12 @@
-from typing import Annotated, Literal
+from typing import Annotated
 
-from fastapi import Body, FastAPI
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import Body, Depends, FastAPI, HTTPException
 
+from .database import transaction
 from .extraction import extract
-from .screening import Result, read_register, screen
+from .request import Request
+from .screening import Register, Result, screen
+from .workflow import router as workflow_router
 
 EXAMPLE = "Please pay Meranti Office Supply RM4,800 for INV-1048 to Maybank account 0012 3400 7841."
 SUPPLIER_REQUEST = {"channel": "whatsapp", "sender": "+60 10 000 0202", "text": EXAMPLE}
@@ -29,25 +31,29 @@ REQUEST_EXAMPLES = {
 }
 
 
-class Request(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        json_schema_extra={"example": SUPPLIER_REQUEST},
-    )
-    channel: Literal["whatsapp", "email", "sms", "invoice"]
-    sender: str | None = Field(default=None, max_length=320)
-    text: str = Field(min_length=1, max_length=8000, pattern=r"\S")
-
-
 app = FastAPI(
     title="PayGuard",
     description="Screen a synthetic payment instruction before human approval.",
 )
 
 
+def screening_register() -> Register | None:
+    try:
+        with transaction() as store:
+            return store.register
+    except HTTPException as error:
+        if error.status_code != 503:
+            raise
+        return None
+
+
 @app.post("/screen", response_model=Result)
 def screen_request(
     request: Annotated[Request, Body(openapi_examples=REQUEST_EXAMPLES)],
+    register: Annotated[Register | None, Depends(screening_register)],
 ) -> Result:
     method, fields = extract(request.text, request.channel)
-    return screen(request.text, method, fields, read_register(), sender=request.sender)
+    return screen(request.text, method, fields, register, sender=request.sender)
+
+
+app.include_router(workflow_router)
