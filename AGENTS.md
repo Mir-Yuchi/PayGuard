@@ -24,7 +24,7 @@ PayGuard is a team entry for the Sea × OpenAI Regional Codex Hackathon in Malay
 - One [Google Form submission](https://forms.gle/6F2eppo4P4nQFu6aA) per team. The form requires a public GitHub repository and a write-up of at most 1,500 characters covering problem, solution, build direction and Codex use. Supply the group number, team name, contact name and email, and declare prior work. A hosted demo link is optional.
 - The briefing also asks for a Google Doc with project details, code assets and links. The form currently has no dedicated document field. Prepare the Doc and link it from the README so judges can reach it from the required repository URL.
 - Both rounds allow six minutes for demo and pitch. Q&A is two minutes in preliminaries and four in the top-five final.
-- [Participant briefing, pages 2–7](https://drive.google.com/file/d/1fwRsemt_RqWFgN2uiPqa0r1xBRqYp17K/view) · [Build directions](https://luma.com/rugks7th) · [Initial concept](docs/dossier.md)
+- [Participant briefing, pages 2–7](https://drive.google.com/file/d/1fwRsemt_RqWFgN2uiPqa0r1xBRqYp17K/view) · [Build directions](https://luma.com/rugks7th) · [Payment workflow](docs/design.md)
 
 ## Stack and commands
 
