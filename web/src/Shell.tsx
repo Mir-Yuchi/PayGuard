@@ -25,7 +25,7 @@ export function Navigation({ selected, count, mode, disabled, onTab }: {
     <div className="rail-foot"><div className="company"><span className="company-avatar"><Icon name="person"/></span>
       <span className="company-name">Bookkeeper workspace</span></div>
       <p className="autopilot"><span className={"autopilot-dot" + (mode?.mode === "normal" ? "" : " inactive")}/>
-        {mode ? "Autonomy: " + mode.mode : "Mode unavailable"}</p>
+        {mode?.mode === "normal" ? "Autopilot on" : mode?.mode === "supervised" ? "Autopilot paused" : "Mode unavailable"}</p>
     </div>
   </nav><nav className="tabbar" aria-label="Main">{links(true)}</nav></>;
 }
