@@ -427,7 +427,7 @@ def view(store, record, row=None):
     )
     if reused and record.challenge.reused_by != result.supplier.verification_id:
         # Hide the settled task from the clerk. Its original recipient can
-        # still dispute this specific destination until the request closes.
+        # still dispute the destination before expiry or closure.
         record.challenge.reused_by = result.supplier.verification_id
         store.save(
             record,
@@ -532,14 +532,19 @@ def edit_request(request_id: UUID, command: Edit):
         old = load(store, request_id, command.revision)
         if old.state in {"released", "rejected"}:
             raise HTTPException(409, "Request is closed")
+        check_code_lock(old.challenge)
         if source == old.source and old.extraction is not None:
             c = old.challenge
-            if old.state == "screened" and c and c.status in {"pending", "expired"}:
-                check_code_lock(c)
-                if c.expires_at <= datetime.now(UTC) and start_challenge(
+            if (
+                old.state == "screened"
+                and c
+                and c.status in {"pending", "expired"}
+                and c.expires_at <= datetime.now(UTC)
+                and start_challenge(
                     store, old, current_result(store, old), correction=c.correction
-                ):
-                    store.save(old, "verification_reissued")
+                )
+            ):
+                store.save(old, "verification_reissued")
             return view(store, old)
         previous = current_result(store, old)
         change = "Source changed. Checks run on the new revision."

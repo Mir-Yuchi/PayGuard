@@ -58,6 +58,9 @@ def test_code_attempt_limit_and_explicit_reissue(api, correction):
         ("correction", {}) if correction else ("edit", source(account=account))
     )
     assert action(api, review, route, **body).status_code == 429
+    edited = source(account=account)
+    edited["text"] += " "
+    assert action(api, review, "edit", **edited).status_code == 429
     expire(review)
     assert ok(api.get("/requests/" + review["id"]))["challenge"]["status"] == "expired"
     renewed = ok(action(api, review, route, **body))
