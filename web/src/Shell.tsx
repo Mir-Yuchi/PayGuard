@@ -1,5 +1,6 @@
 import { channels } from "./api";
 import type { Autonomy, Review } from "./api";
+import { Autopilot } from "./Autopilot";
 import { BrandMark, Icon } from "./Icons";
 import { Money } from "./ReviewView";
 import { awaitsVerification, payee, queueNote, status, tone } from "./payment";
@@ -24,8 +25,7 @@ export function Navigation({ selected, count, mode, disabled, onTab }: {
     <div className="rail-nav">{links(false)}</div>
     <div className="rail-foot"><div className="company"><span className="company-avatar"><Icon name="person"/></span>
       <span className="company-name">Bookkeeper workspace</span></div>
-      <p className="autopilot" data-mode={mode?.mode}><span className="autopilot-dot"/>
-        {mode?.mode === "normal" ? "Autopilot on" : mode?.mode === "supervised" ? "Autopilot paused" : "Mode unavailable"}</p>
+      <Autopilot mode={mode?.mode}/>
     </div>
   </nav><nav className="tabbar" aria-label="Main">{links(true)}</nav></>;
 }

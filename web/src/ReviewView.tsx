@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { amount, channels, money, time } from "./api";
-import type { Action, Review, Source } from "./api";
+import type { Action, Autonomy, Review, Source } from "./api";
+import { Autopilot } from "./Autopilot";
 import { Icon } from "./Icons";
 import { awaitsVerification, canCompare, comparison, destination, explanation, reusedSupplierReply, status, tone } from "./payment";
 import type { Finding, Tone } from "./payment";
@@ -66,8 +67,8 @@ export function CheckingView({ source, previous }: { source: Source; previous?: 
   </section>;
 }
 
-export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh, onRetry, onCopy, onReplay, onBack, backLabel, previousAccount }: {
-  review: Review; busy: boolean; onEdit: () => void; onAction: (a: Action) => void;
+export function ReviewView({ review, mode, busy, onEdit, onAction, onInbox, onRefresh, onRetry, onCopy, onReplay, onBack, backLabel, previousAccount }: {
+  review: Review; mode?: Autonomy["mode"]; busy: boolean; onEdit: () => void; onAction: (a: Action) => void;
   onInbox: () => void; onRefresh: () => void; onRetry: () => void; onCopy: () => void; onReplay: () => void; onBack: () => void; backLabel: string; previousAccount?: string;
 }) {
   const { source, result, challenge, available_actions: actions } = review;
@@ -90,7 +91,10 @@ export function ReviewView({ review, busy, onEdit, onAction, onInbox, onRefresh,
         <p className="sender-number">{result.sender.contact || source.sender || "Sender not provided"}</p>
         <p className="sender-meta">{channels[source.channel]}{result.sender.status === "unknown" ? ", not in your contacts" : result.sender.name && ", " + result.sender.name}</p>
       </div></div>
-      <button className="replay" aria-label="Replay the verdict" disabled={busy} onClick={onReplay}><Icon name="replay"/>Replay</button>
+      <div className="detail-tools">
+        <Autopilot mode={mode}/>
+        <button className="replay" aria-label="Replay the verdict" disabled={busy} onClick={onReplay}><Icon name="replay"/>Replay</button>
+      </div>
     </header>
     <div className="detail-grid">
       <div className="decision">

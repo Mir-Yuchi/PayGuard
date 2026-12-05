@@ -215,7 +215,7 @@ function App() {
       </div>}
       {inbox && current && <Recipient review={current} inbox={inbox} busy={busy} onReply={reply} onReturn={() => { setInbox(null); setError(""); }}/>}
       {comparing && current && <CompareForm review={current} busy={busy} onSave={compare} onCancel={() => setComparing(false)}/>}
-      {detail && <ReviewView key={current.id + current.revision + current.state} review={current} busy={busy} onEdit={() => edit(current.source, true)}
+      {detail && <ReviewView key={current.id + current.revision + current.state} review={current} mode={mode?.mode} busy={busy} onEdit={() => edit(current.source, true)}
         onAction={action} onInbox={openInbox} onRefresh={() => openReview(current)} onRetry={() => submit(current.source, true)}
         previousAccount={confirmedAccount?.id === current.id && confirmedAccount.revision === current.revision ? confirmedAccount.previous : undefined}
         onCopy={() => edit(current.source)} onReplay={replay} backLabel={tab === "Approved" ? "Approved" : "Inbox"} onBack={() => selectTab(tab)}/>}
