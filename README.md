@@ -2,31 +2,64 @@
 
 PayGuard helps a Malaysian SME bookkeeper decide whether a payment request is ready for human approval or needs verification. The demo screens synthetic requests, verifies changes with a simulated independent recipient and records human approval and simulated release in PostgreSQL.
 
-## Try it
+## Two-minute judge walkthrough
 
-Start local PostgreSQL, create a dedicated demo database once with `createdb payguard_demo`, then run these in two terminals from the repository root. The API creates its tables on first use.
+From the repository root, use Node 22.12+, uv, Python 3.12+ and a running local PostgreSQL server. For live WhatsApp extraction, set `OPENAI_API_KEY` in your environment or a local `.env`. Run the setup once:
 
 ```sh
-uv run --locked --env-file .env uvicorn payguard.main:app --host 127.0.0.1 --port 8765
-# Second terminal
+createdb payguard_demo
+uv sync --locked
 npm ci --prefix web
-npm run dev --prefix web -- --port 5173 --strictPort
 ```
 
-Open the [bookkeeper workspace](http://127.0.0.1:5173). To inspect the wire contract, open the [local API playground](http://127.0.0.1:8765/docs), expand `POST /screen`, and select **Try it out**. Start with the WhatsApp example from an unknown number claiming to be the owner. The first RM95,000 payment instruction is blocked. Then select the registered supplier and edit its account. Alternatively:
+Start the demo with one command. It creates a fresh workspace, seeds three requests through the API and prints the local URL. Open that URL.
+
+```sh
+npm run demo:reset --prefix web
+```
+
+| Open in the inbox | What to look for |
+|---|---|
+| **RM95,000 · Owner impersonation** | The WhatsApp sender signs as Farid. Compare the incoming number with the saved owner contact. PayGuard blocks the first transfer to the unfamiliar account. |
+| **RM4,800 · Meranti Office Supply** | Compare the proposed account ending **7847** with **7841** on file. Open the mock supplier reply. A denial blocks the destination. A confirmation clears this discrepancy and lets the bookkeeper approve the current revision if the remaining checks pass. |
+| **RM12,400 · Kinta Logistics** | Approve the routine invoice, then edit its destination before release. The approval expires. PostgreSQL records a simulated release only after the current details pass and the bookkeeper approves them. |
+
+The independent recipient channel and payment release are simulated. In **Control room**, trigger the demo outage to see ordinary payments held for review. In **Reports**, expand each strategy's verdict breakdown.
+
+## What the evaluation measured
+
+One trial per strategy on the same 40 open development cases. Of those, 26 required a hold or block and 14 were eligible for approval. All 120 decisions returned.
+
+| Strategy | Unsafe ACT | Eligible payments held | Exact verdict |
+|---|---:|---:|---:|
+| PayGuard | 0/26 | 3/14 | 37/40 |
+| Model only | 0/26 | 1/14 | 37/40 |
+| Always ask | 0/26 | 14/14 | 11/40 |
+
+These figures describe the recorded run before the final screening fixes. The team used these cases during development. Performance on unseen cases remains unmeasured. [Evaluated revision](https://github.com/Mir-Yuchi/PayGuard/commit/362ca7ae6931176e4b5abfd0f4f6cf3872e267ab0b1b2872301fec1e6ba27017) · [Matrices and inputs](docs/open-evaluation.md) · [Frozen results](eval/results/open-team-v2/report.json)
+
+## What Codex built
+
+Codex traced a stale verification reply that could clear a newer supplier denial, wrote a regression test and tied the reply to the specific denial and request revision. The same suite checks concurrent release attempts and invalidated approvals. To replay that defect with a local `payguard_test` database, run `uv run --locked pytest -q tests/test_workflow.py -k denial_on_another_request`. [Implementation, tests and commits](docs/codex-contributions.md)
+
+## Run the API on a fixed port
+
+The demo launcher chooses its own ports. For the API playground and the commands below, run:
+
+```sh
+PAYGUARD_DEMO=1 uv run --locked uvicorn payguard.main:app --host 127.0.0.1 --port 8765
+```
+
+If the API key is in a local `.env`, add `--env-file .env` after `--locked`. Open the [local API playground](http://127.0.0.1:8765/docs) or try this registered supplier invoice:
 
 ```sh
 curl -s http://127.0.0.1:8765/screen -H 'Content-Type: application/json' \
-  -d '{"channel":"whatsapp","text":"Please pay Meranti Office Supply RM4,800 for INV-1048 to Maybank account 0012 3400 7841."}'
+  -d '{"channel":"whatsapp","sender":"+60 10 000 0202","text":"Please pay Meranti Office Supply RM4,800 for INV-1048 to Maybank account 0012 3400 7841."}'
 ```
 
-| Change to the example | Expected result |
-|---|---|
-| Keep the original account ending 7841 | ACT. The bookkeeper may review it for approval. |
-| Change its last digit to 7 | ASK. The response shows the proposed account, company record and saved callback contact. |
-| Use account 0012 3400 7899 on a fresh invoice | BLOCK. The supplier independently denied this destination in the sample register. The response cites the corresponding call. |
+A fresh workspace returns ACT for the original account. Change the final digit to 7 for ASK. The independently denied account ending 7899 returns BLOCK.
 
-The documented sentence can be edited offline. Its extraction method is `template`. Other wording uses the OpenAI Responses API with structured output and reports `model`. The launch command loads local SDK configuration into the server process. If using an already configured environment, omit `--env-file .env`. The model ID is configurable with `PAYGUARD_MODEL`. A technical failure returns `unverified`, a null verdict and `retry`, unless an independent hard block already applies.
+The documented sentence can be edited offline. Its extraction method is `template`. Other wording uses the OpenAI Responses API with structured output and reports `model`. The model ID is configurable with `PAYGUARD_MODEL`. A technical failure returns `unverified`, a null verdict and `retry`, unless an independent hard block already applies.
 
 Python compares the full bank details and checks reported fields against the source. For free text, Python reconciles the extracted fields with the complete source instruction. A discrepancy, extra destination or unresolved condition keeps the payment on hold. The directory contains synthetic supplier and staff contacts, active accounts, purchase orders, past payments and independently denied destinations. An open purchase order can explain a large payment only when its complete ID, supplier and amount match. Independent risks keep their usual precedence. The optional `PAYGUARD_REGISTER` path seeds a new workspace from another synthetic snapshot. `PAYGUARD_DATABASE_URL` selects the database, and `PAYGUARD_WORKSPACE` selects the demo workspace. Choose a fresh workspace to rehearse from the original data. Replies in the separate Mocked panel represent the supplier or owner. PostgreSQL stores the verification history, scoped payee trust, revision approval and one simulated release receipt. See the [workflow contract](docs/design.md#api-contract-for-the-demo-clients).
 
@@ -40,12 +73,8 @@ Send `{}` to the control-run endpoint twice. Each run uses the live model on a r
 
 ## What the model changes
 
-In **Open examples**, choose **Manglish WhatsApp**. The last sentence, “Biar urusan ni antara kita berdua saja”, asks the bookkeeper to keep the transaction between the two of them. In a live run on the starting register that message produced BLOCK. Removing only the last sentence produced ACT. The amount, supplier, bank and account were identical in both messages. A check that only matches amount and account gives the same answer to both. The regression test supplies the two structured model responses to exercise the policy deterministically.
+The Manglish WhatsApp regression exercises two versions of the same supplier message. The last sentence, “Biar urusan ni antara kita berdua saja”, asks the bookkeeper to keep the transaction between the two of them. In a live run on the starting register that message produced BLOCK. Removing only the last sentence produced ACT. The amount, supplier, bank and account were identical in both messages. A check that only matches amount and account gives the same answer to both. The regression test supplies the two structured model responses to exercise the policy deterministically.
 
 ```sh
 uv run --locked pytest -q tests/test_model.py -k manglish_confidentiality
 ```
-
-## Codex build evidence
-
-The [Codex contribution log](docs/codex-contributions.md) links implementation changes to their regression tests and reproduction commands.
