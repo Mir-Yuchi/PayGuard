@@ -39,6 +39,8 @@
   /* Type */
   --font: "Geist Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --money-track: -0.04em;
+  --page-title: 800 32px/1.1 var(--font);
+  --page-title-track: -0.035em;
 
   /* Shape */
   --r-pill: 999px;
@@ -73,6 +75,7 @@ body {
   font-feature-settings: "ss01" 0;
 }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+h1 { font: var(--page-title); letter-spacing: var(--page-title-track); }
 ul, ol { list-style: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 a { color: inherit; text-decoration: none; }
@@ -150,7 +153,6 @@ body[data-page="reports"] .reports { display: block; }
   overflow-y: auto;
 }
 .inbox-head { padding: 0 12px 18px; }
-.inbox-head h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
 .inbox-sub { margin-top: 4px; font-size: 13px; color: var(--ink-3); }
 
 .requests { display: grid; gap: 4px; }
@@ -282,7 +284,7 @@ body[data-page="reports"] .reports { display: block; }
   --v-deep: var(--blocked-deep);
   --v-glow: var(--blocked-glow);
   --v-ink: #fff;
-  --v-ink-2: rgba(255, 255, 255, 0.84);
+  --v-ink-2: #fff;
   --v-shield: #fff;
   --v-glyph: var(--blocked-deep);
   --v-drop: rgba(80, 0, 12, 0.35);
@@ -399,7 +401,7 @@ body[data-page="reports"] .reports { display: block; }
 .trail-date { margin-top: 8px; font-size: 13px; font-weight: 750; line-height: 1.2; }
 .trail-what { font-size: 12.5px; font-weight: 500; color: var(--v-ink-2); font-variant-numeric: tabular-nums; }
 
-.verdict-note { margin-top: 14px; font-size: 13.5px; color: var(--v-ink-2); font-weight: 500; }
+.verdict-note { margin-top: 14px; font-size: 14.5px; color: var(--v-ink-2); font-weight: 600; }
 
 /* Context column */
 .context { display: grid; gap: 30px; padding-top: 6px; }
@@ -494,7 +496,6 @@ body[data-page="reports"] .reports { display: block; }
 /* ---------- 4. Reports ---------- */
 .reports { padding: 26px 40px 28px; }
 .reports-head { padding: 0 4px 30px; }
-.reports-head h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
 .reports-sub { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 15px; color: var(--ink-2); }
 .report-sample { margin-top: 6px; color: var(--ink-2); }
 
@@ -568,7 +569,7 @@ body[data-page="reports"] .reports { display: block; }
   }
   .back .ico { width: 22px; height: 22px; }
   .sender { order: 3; flex-basis: 100%; }
-  .replay { height: 36px; }
+  .replay { height: 44px; }
   .detail-grid { padding-top: 22px; gap: 30px; }
   .ask { padding-bottom: 22px; }
   .amount { font-size: 68px; }
@@ -806,7 +807,7 @@ button:disabled { opacity: .55; cursor: default; }
 .details button { margin-top: 10px; }
 .error, .mode-note { border: 1px solid var(--hairline-strong); border-radius: 14px; padding: 12px 16px; margin: 10px 0; background: var(--night-lift); }
 .empty, .overview, .editor, .recipient, .checking-view, .form-wrap { width: min(100%, 650px); }
-.editor h1, .recipient h1, .overview h1, .empty h1 { font-size: 34px; letter-spacing: -.04em; line-height: 1.1; margin: 12px 0; }
+.editor h1, .recipient h1, .overview h1, .empty h1 { margin: 12px 0; }
 .editor > p, .recipient p, .quiet, .case-line, .recipient-role { color: var(--ink-2); }
 .case-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
 fieldset { padding: 0; margin: 20px 0 0; border: 0; min-width: 0; display: grid; gap: 18px; }
@@ -849,7 +850,7 @@ textarea { min-height: 150px; resize: vertical; line-height: 1.6; }
     color: var(--ink-on-light);
     box-shadow: var(--lift-row);
   }
-  .back, .replay, .matrix summary { min-height: 44px; }
+  .back, .matrix summary, .section-title .text-action { min-height: 44px; }
   .matrix summary { align-content: center; }
   .verdict[data-state="checking"] .verdict-actions { margin-top: 14px; }
   .verdict[data-state="checking"] .btn-quiet { min-height: 44px; height: auto; padding-block: 10px; }
@@ -870,7 +871,6 @@ textarea { min-height: 150px; resize: vertical; line-height: 1.6; }
 .detail > .reports { display: block; padding: 4px 4px 26px; }
 .control-room { width: min(100%, 840px); padding-top: 4px; }
 .control-room .reports-head { padding-bottom: 6px; }
-.control-room .reports-head h1 { font-size: 26px; }
 .control-room .workflow-panel h2 { font-size: 18px; }
 .control-room .workflow-panel .text-action, .report-status button { margin-top: 12px; }
 .control-room table, .matrix table { margin: 16px 0; width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; text-align: left; }
@@ -900,7 +900,6 @@ textarea { min-height: 150px; resize: vertical; line-height: 1.6; }
 }
 .control-room { width: min(100%, 1080px); }
 .control-room .case-line { margin-bottom: 12px; }
-.control-room .reports-head h1 { font-size: 32px; }
 .control-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .control-grid h2 { font-size: 18px; }
 .history li { display: grid; gap: 3px; margin: 12px 0; padding-top: 10px; border-top: 1px solid var(--hairline); }
