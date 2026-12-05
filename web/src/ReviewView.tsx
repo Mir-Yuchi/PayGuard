@@ -53,7 +53,7 @@ function Provenance({ review }: { review: Review }) {
     {reusedSupplierReply(review) ? <p className="provenance-line"><strong>Verified by supplier reply · reused</strong></p>
       : <p className="provenance-line"><strong>Account verified by {supplier.verification_source || "saved contact"}</strong> on {time(supplier.verified_at)}.</p>}
     {review.verification_reuse_count != null && <p className="provenance-line">Checks saved: <strong>{review.verification_reuse_count}</strong>.</p>}
-    {supplier.trust_ceiling_sen != null && <p>Verified up to {money(supplier.trust_ceiling_sen / 100)} per payment.</p>}
+    {supplier.trust_ceiling_sen != null && <p>Verified up to {money(supplier.trust_ceiling_sen / 100)} across 24 hours.</p>}
   </div>;
 }
 
