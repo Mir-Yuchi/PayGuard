@@ -87,18 +87,24 @@ def model_extract(text: str, channel: str) -> Extraction | None:
         with OpenAI(timeout=8, max_retries=0) as client:
             category = "request_error"
             status = "no_response"
-            response = client.responses.parse(
-                model=model,
-                store=False,
-                input=[
-                    {"role": "developer", "content": PROMPT},
-                    {
-                        "role": "user",
-                        "content": f"Channel: {channel}\nMessage:\n{text}",
-                    },
-                ],
-                text_format=Extraction,
-            )
+            for attempt in range(2):
+                try:
+                    response = client.responses.parse(
+                        model=model,
+                        store=False,
+                        input=[
+                            {"role": "developer", "content": PROMPT},
+                            {
+                                "role": "user",
+                                "content": f"Channel: {channel}\nMessage:\n{text}",
+                            },
+                        ],
+                        text_format=Extraction,
+                    )
+                    break
+                except APITimeoutError:
+                    if attempt == 1:
+                        raise
         status = response.status
         if status == "completed" and response.output_parsed is not None:
             return response.output_parsed

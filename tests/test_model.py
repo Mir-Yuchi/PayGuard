@@ -313,6 +313,17 @@ def test_model_can_report_instructions_directed_at_the_screening_system(sdk):
     assert parsed.concerns == ["system_directed"]
 
 
+def test_timed_out_extraction_retries_once_with_same_input(sdk):
+    answer(sdk)
+    timeout = APITimeoutError(request=httpx.Request("POST", "https://example.test"))
+    sdk.side_effect = [timeout, sdk.return_value]
+    result = run_message(FREE_TEXT)
+    assert result["verdict"] == "ACT"
+    assert sdk.call_count == 2
+    assert sdk.call_args_list[0] == sdk.call_args_list[1]
+    extraction.OpenAI.assert_called_once_with(timeout=8, max_retries=0)
+
+
 @pytest.mark.parametrize("failure", ["timeout", "refusal"])
 def test_live_failure_diagnostics_report_category_without_source(sdk, caplog, failure):
     if failure == "timeout":
@@ -330,6 +341,7 @@ def test_live_failure_diagnostics_report_category_without_source(sdk, caplog, fa
             ],
         )
     assert extraction.model_extract("private raw message", "email") is None
+    assert sdk.call_count == (2 if failure == "timeout" else 1)
     assert failure in caplog.text.lower()
     assert "model=" in caplog.text
     assert "private raw message" not in caplog.text
