@@ -5,9 +5,9 @@ import { BrandMark, Icon } from "./Icons";
 import { Money } from "./ReviewView";
 import { awaitsVerification, payee, queueNote, status, tone } from "./payment";
 
-export type Tab = "Inbox" | "Approved" | "Suppliers" | "Reports" | "Control room";
-const tabs = ["Inbox", "Approved", "Suppliers", "Reports", "Control room"] as const;
-const icons = { Inbox: "inbox", Approved: "approved", Suppliers: "suppliers", Reports: "reports", "Control room": "control" } as const;
+const tabs = ["Inbox", "Approved", "Suppliers", "Reports", "Control room", "Connections"] as const;
+export type Tab = typeof tabs[number];
+const icons = { Inbox: "inbox", Approved: "approved", Suppliers: "suppliers", Reports: "reports", "Control room": "control", Connections: "connections" } as const;
 
 export function Navigation({ selected, count, mode, disabled, onTab }: {
   selected: Tab; count: number; mode: Autonomy | null; disabled: boolean; onTab: (tab: Tab) => void;

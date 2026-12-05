@@ -626,7 +626,7 @@ body[data-page="reports"] .reports { display: block; }
 
   .tabbar {
     position: fixed; z-index: 10; left: 0; right: 0; bottom: 0;
-    display: grid; grid-template-columns: repeat(5, 1fr);
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
     padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
     background: rgba(10, 11, 13, 0.84);
     -webkit-backdrop-filter: blur(22px) saturate(150%);
@@ -634,9 +634,9 @@ body[data-page="reports"] .reports { display: block; }
     border-top: 1px solid var(--hairline);
   }
   .tab {
-    display: grid; justify-items: center; gap: 3px;
+    display: grid; justify-items: center; align-content: start; gap: 3px; min-width: 0; min-height: 44px;
     padding: 6px 0 4px;
-    font-size: 11px; font-weight: 600; color: var(--ink-3);
+    font-size: clamp(9px, 2.56vw, 11px); font-weight: 600; color: var(--ink-3); text-align: center;
     transition: color 160ms ease, transform 140ms var(--ease-out);
   }
   .tab:active { transform: scale(0.94); }
@@ -958,6 +958,24 @@ textarea { min-height: 150px; resize: vertical; line-height: 1.6; }
 
 .verdict .receipt { color: var(--ink-2); background: var(--night-raised); padding: 10px 12px; border-radius: 10px; font-size: 13px; }
 .verdict .receipt p + p { margin-top: 4px; }
+
+.connections { width: min(100%, 1080px); }
+.connections h1 { margin: 12px 0 24px; }
+.connection-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.connection-card { display: grid; align-content: start; gap: 12px; margin: 0; padding: 20px; }
+.connection-card h2 { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+.connection-card .connection-status { font-size: 13px; color: var(--ink-2); }
+.connection-card .connection-action { width: fit-content; max-width: 100%; }
+.connection-result { margin: 0; }
+.connection-result:empty { display: none; }
+.connection-result a { display: inline-flex; align-items: center; min-height: 44px; }
+.imported-suppliers h2 { font-size: 18px; }
+.imported-suppliers li { padding-block: 12px; }
+.imported-suppliers li + li { border-top: 1px solid var(--hairline); }
+.connection-changes { margin-top: 8px; }
+.connection-changes dt { color: var(--ink-3); text-transform: capitalize; }
+.connection-changes dd { color: var(--ink-2); }
+@media (max-width: 940px) { .connection-grid { grid-template-columns: minmax(0, 1fr); } }
 
 @media (max-width: 760px) {
   .measure-mobile span { display: block; font-weight: 400; color: var(--ink-3); }

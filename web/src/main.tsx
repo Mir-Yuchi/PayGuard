@@ -9,6 +9,7 @@ import { Recipient } from "./Recipient";
 import { CheckingView, ReviewView } from "./ReviewView";
 import { Reports } from "./Reports";
 import { ControlRoom } from "./ControlRoom";
+import { Connections } from "./Connections";
 import { IconLibrary, Icon } from "./Icons";
 import { Navigation, RequestList, type Tab } from "./Shell";
 import { awaitsVerification, canCompare, destination, tone, verificationRetryLocked } from "./payment";
@@ -222,6 +223,7 @@ function App() {
         previousAccount={confirmedAccount?.id === current.id && confirmedAccount.revision === current.revision ? confirmedAccount.previous : undefined}
         onCopy={() => edit(current.source)} onReplay={replay} backLabel={tab === "Approved" ? "Approved" : "Inbox"} onBack={() => selectTab(tab)}/>}
       {overview && tab === "Reports" && <Reports onBack={() => selectTab("Control room")}/>}
+      {overview && tab === "Connections" && <Connections onIntake={() => void refreshList(false)}/>}
       {overview && tab === "Control room" && <ControlRoom mode={mode} history={modeHistory} busy={busy} running={runningControl} onRun={control} onRefresh={() => void refreshList()}
         onHeld={held ? () => openReview(held) : undefined} onReports={() => selectTab("Reports")}/>}
       {overview && tab === "Suppliers" && <section className="overview"><h1>{tab}</h1>

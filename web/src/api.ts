@@ -58,11 +58,11 @@ export type Inbox = { code: string; contact: string };
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
-export async function api<T>(path: string, body?: object): Promise<T> {
+export async function api<T>(path: string, body?: object | string, contentType = "application/json"): Promise<T> {
   let response: Response;
   try {
     response = await fetch("/api" + path, body === undefined ? undefined : {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      method: "POST", headers: { "Content-Type": contentType }, body: typeof body === "string" ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, "Could not reach PayGuard. Check the connection and try again.");

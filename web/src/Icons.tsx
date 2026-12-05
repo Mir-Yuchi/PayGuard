@@ -16,6 +16,7 @@ export function IconLibrary() {
     <symbol id="i-hold" viewBox="0 0 24 24"><path d="M12 5v9m0 4h.01" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></symbol>
     <symbol id="i-control" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 7h7m5 0h6M3 17h2m5 0h11"/><circle cx="12.5" cy="7" r="2.5"/><circle cx="7.5" cy="17" r="2.5"/></g></symbol>
+    <symbol id="i-connections" viewBox="0 0 24 24"><path d="M10 8l2-2a4.2 4.2 0 0 1 6 6l-2 2m-2 2-2 2a4.2 4.2 0 0 1-6-6l2-2m1 5 6-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></symbol>
   </defs></svg>;
 }
 
@@ -27,7 +28,7 @@ export function BrandMark() {
       </svg>;
 }
 
-type IconName = "inbox" | "approved" | "suppliers" | "reports" | "chat" | "mail" | "sms" | "person" | "replay" | "back" | "lock" | "cross" | "check" | "hold" | "plus" | "control";
+type IconName = "inbox" | "approved" | "suppliers" | "reports" | "chat" | "mail" | "sms" | "person" | "replay" | "back" | "lock" | "cross" | "check" | "hold" | "plus" | "control" | "connections";
 
 export function Icon({ name }: { name: IconName }) {
   return <svg className="ico" aria-hidden="true"><use href={"#i-" + name}/></svg>;
