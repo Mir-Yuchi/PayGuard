@@ -21,6 +21,13 @@ def initialize(dsn: str):
                 name text PRIMARY KEY, registry jsonb NOT NULL
             )""")
         conn.execute("""
+            ALTER TABLE pgd_workspaces ADD COLUMN IF NOT EXISTS autonomy jsonb NOT NULL DEFAULT '{}'""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS pgd_control_runs (
+                id uuid PRIMARY KEY, workspace text NOT NULL REFERENCES pgd_workspaces,
+                details jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+            )""")
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS pgd_reviews (
                 id uuid PRIMARY KEY, workspace text NOT NULL REFERENCES pgd_workspaces,
                 content jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
@@ -36,9 +43,10 @@ def initialize(dsn: str):
 
 
 class Store:
-    def __init__(self, conn, name, register):
+    def __init__(self, conn, name, register, autonomy):
         self.conn = conn
         self.name = name
+        self.autonomy = autonomy
         self.register: Register = register
 
     def save_registry(self):
@@ -74,13 +82,15 @@ class Store:
         return row["uses"]
 
     def save(self, record, event: str, *, reused_verification_id: str | None = None):
-        content = record.model_dump(mode="json")
+        self.save_content(record.model_dump(mode="json"), event, reused_verification_id)
+
+    def save_content(self, content, event, reused_verification_id=None):
         self.conn.execute(
             """
             INSERT INTO pgd_reviews (id, workspace, content) VALUES (%s,%s,%s)
             ON CONFLICT (id) DO UPDATE SET content=EXCLUDED.content WHERE pgd_reviews.workspace=EXCLUDED.workspace
         """,
-            (record.id, self.name, Jsonb(content)),
+            (content["id"], self.name, Jsonb(content)),
         )
         # The event log preserves immutable snapshots of the source and the evidence at each action.
         if reused_verification_id:
@@ -91,18 +101,24 @@ class Store:
             }
         self.conn.execute(
             "INSERT INTO pgd_events (review_id,revision,event,details) VALUES (%s,%s,%s,%s)",
-            (record.id, record.revision, event, Jsonb(content)),
+            (content["id"], content["revision"], event, Jsonb(content)),
         )
+
+
+def database_dsn():
+    return os.getenv("PAYGUARD_DATABASE_URL", "dbname=payguard_demo")
 
 
 @contextmanager
 def transaction():
-    dsn = os.getenv("PAYGUARD_DATABASE_URL", "dbname=payguard_demo")
+    dsn = database_dsn()
     name = os.getenv("PAYGUARD_WORKSPACE", "demo")
     try:
         initialize(dsn)
         with psycopg.connect(dsn, row_factory=dict_row) as conn:
-            lock = "SELECT registry FROM pgd_workspaces WHERE name=%s FOR UPDATE"
+            lock = (
+                "SELECT registry, autonomy FROM pgd_workspaces WHERE name=%s FOR UPDATE"
+            )
             row = conn.execute(lock, (name,)).fetchone()
             if row is None:
                 seed = read_register()
@@ -115,6 +131,8 @@ def transaction():
                     (name, Jsonb(seed.model_dump(mode="json"))),
                 )
                 row = conn.execute(lock, (name,)).fetchone()
-            yield Store(conn, name, Register.model_validate(row["registry"]))
+            yield Store(
+                conn, name, Register.model_validate(row["registry"]), row["autonomy"]
+            )
     except psycopg.OperationalError:
         raise HTTPException(503, "Demo PostgreSQL is unavailable") from None

@@ -1,0 +1,203 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from payguard import autonomy, extraction
+from payguard.main import SUPPLIER_REQUEST, app
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setenv("PAYGUARD_DATABASE_URL", "dbname=payguard_test")
+    monkeypatch.setenv("PAYGUARD_WORKSPACE", str(uuid4()))
+    # Controls call the model boundary even for sources that also fit the template.
+    monkeypatch.setattr(
+        extraction, "model_extract", lambda text, ch: extraction.extract(text, ch)[1]
+    )
+    with TestClient(app) as api:
+        yield api
+
+
+def ok(response):
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def control(client, *, simulated=False):
+    return ok(client.post("/autonomy/control-run", json={"simulate_outage": simulated}))
+
+
+def action(client, review, name, **body):
+    return client.post(
+        f"/requests/{review['id']}/{name}",
+        json={"revision": review["revision"], **body},
+    )
+
+
+COMPARISON = {
+    "payee": "Meranti Office Supply",
+    "bank": "Maybank",
+    "account": "001234007841",
+    "amount_sen": 480000,
+}
+
+
+def test_mode_transition_invalidates_approvals_even_if_never_read_while_supervised(
+    client,
+):
+    review = ok(client.post("/requests", json=SUPPLIER_REQUEST))
+    assert ok(action(client, review, "approve"))["state"] == "approved"
+    assert control(client, simulated=True)["last_run"]["simulated"]
+    first = control(client)
+    assert (first["mode"], first["correct_runs"]) == ("supervised", 1)
+    assert [c["actual"] for c in first["last_run"]["cases"]] == ["ACT", "ASK", "BLOCK"]
+    assert control(client)["mode"] == "normal"
+    assert action(client, review, "release").status_code == 409
+    fetched = ok(client.get("/requests/" + review["id"]))
+    assert (
+        fetched["approval_revision"] is None
+        and "approve" in fetched["available_actions"]
+    )
+
+
+def test_manual_comparison_and_approval_are_per_revision_and_mode(client):
+    control(client, simulated=True)
+    result = ok(client.post("/screen", json=SUPPLIER_REQUEST))
+    assert result["verdict"] == "ASK" and "supervised_mode" in {
+        r["code"] for r in result["reasons"]
+    }
+    review = ok(client.post("/requests", json=SUPPLIER_REQUEST))
+    assert "manual_compare" in review["available_actions"]
+    assert action(client, review, "approve").status_code == 409
+    assert (
+        action(
+            client, review, "manual-compare", **(COMPARISON | {"account": "34007841"})
+        ).status_code
+        == 409
+    )
+    checked = ok(action(client, review, "manual-compare", **COMPARISON))
+    assert (
+        "approve" in checked["available_actions"]
+        and checked["result"]["verdict"] == "ASK"
+    )
+    assert ok(action(client, review, "approve"))["state"] == "approved"
+    assert ok(action(client, review, "release"))["state"] == "released"
+    for suffix, label in (("7847", "ASK"), ("7899", "BLOCK")):
+        body = SUPPLIER_REQUEST | {
+            "text": SUPPLIER_REQUEST["text"]
+            .replace("7841", suffix)
+            .replace("1048", suffix)
+        }
+        held = ok(client.post("/requests", json=body))
+        assert held["result"]["verdict"] == label
+        assert "manual_compare" not in held["available_actions"]
+        assert action(client, held, "manual-compare", **COMPARISON).status_code == 409
+
+    second = ok(
+        client.post(
+            "/requests",
+            json=SUPPLIER_REQUEST
+            | {"text": SUPPLIER_REQUEST["text"].replace("1048", "1049")},
+        )
+    )
+    ok(action(client, second, "manual-compare", **COMPARISON))
+    ok(action(client, second, "approve"))
+    control(client)
+    assert control(client)["mode"] == "normal"
+    assert action(client, second, "release").status_code == 409
+
+
+def test_real_outage_and_changes_to_active_configuration_reset_streak(
+    client, monkeypatch
+):
+    original_model = extraction.model_extract
+    monkeypatch.setattr(extraction, "model_extract", lambda *_: None)
+    request = {"channel": "email", "text": "Please look at the new payment message."}
+    assert ok(client.post("/screen", json=request))["status"] == "unverified"
+    assert ok(client.get("/autonomy"))["reason"] == "outage"
+    monkeypatch.setattr(extraction, "model_extract", original_model)
+    assert control(client)["correct_runs"] == 1
+    monkeypatch.setenv("PAYGUARD_MODEL", "other-test-model")
+    assert control(client)["correct_runs"] == 1
+    monkeypatch.setattr(extraction, "model_extract", lambda *_: None)
+    assert (
+        ok(client.post("/requests", json=request))["result"]["status"] == "unverified"
+    )
+    assert ok(client.get("/autonomy"))["correct_runs"] == 0
+    monkeypatch.setattr(extraction, "model_extract", original_model)
+    assert control(client)["mode"] == "supervised"
+    assert control(client)["mode"] == "normal"
+
+
+def test_unsafe_act_persists_through_outage_and_same_configuration_passes(
+    client, monkeypatch
+):
+    real_rule = autonomy.screen
+
+    def unsafe_rule(source, *args, **kwargs):
+        result = real_rule(source, *args, **kwargs)
+        if "1177" in source:
+            result.verdict = "ACT"
+        return result
+
+    monkeypatch.setattr(autonomy, "screen", unsafe_rule)
+    failure = control(client)
+    assert failure["reason"] == "unsafe_act" and not failure["last_run"]["simulated"]
+    monkeypatch.setattr(autonomy, "screen", real_rule)
+    assert control(client, simulated=True)["reason"] == "unsafe_act"
+    assert control(client)["correct_runs"] == 0
+    assert control(client)["mode"] == "supervised"
+    monkeypatch.setattr(autonomy, "RULES_HASH", "corrected-rules")
+    # The same label on a replacement input cannot stand in for the failed case.
+    with monkeypatch.context() as alternate:
+        replaced = tuple(
+            (key, "5500 0400 1178" if key == "changed-v1" else account, verdict)
+            for key, account, verdict in autonomy.CONTROL_CASES
+        )
+        alternate.setattr(autonomy, "CONTROL_CASES", replaced)
+        changed = control(client)
+        assert changed["last_run"]["outcome"] == "passed"
+        assert changed["mode"] == "supervised" and changed["correct_runs"] == 0
+    assert control(client)["correct_runs"] == 1
+    assert control(client)["mode"] == "normal"
+
+
+def test_workspace_isolation(client, monkeypatch):
+    control(client, simulated=True)
+    monkeypatch.setenv("PAYGUARD_WORKSPACE", str(uuid4()))
+    assert ok(client.get("/autonomy"))["mode"] == "normal"
+    assert ok(client.post("/screen", json=SUPPLIER_REQUEST))["verdict"] == "ACT"
+
+
+def test_overlapping_control_and_outage_cannot_restore(client, monkeypatch):
+    control(client, simulated=True)
+    assert control(client)["correct_runs"] == 1
+    running, finish = Event(), Event()
+    original = extraction.model_extract
+
+    def delayed(text, channel):
+        if "INV-CTRL" not in text:
+            return None
+        running.set()
+        assert finish.wait(5)
+        return original(text, channel)
+
+    monkeypatch.setattr(extraction, "model_extract", delayed)
+    with ThreadPoolExecutor() as pool:
+        future = pool.submit(control, client)
+        assert running.wait(5)
+        try:
+            assert client.post("/autonomy/control-run", json={}).status_code == 409
+            ok(
+                client.post(
+                    "/screen", json={"channel": "email", "text": "Unparseable text"}
+                )
+            )
+        finally:
+            finish.set()
+        result = future.result()
+        assert result["last_run"]["outcome"] == "passed"
+        assert result["mode"] == "supervised" and result["correct_runs"] == 0

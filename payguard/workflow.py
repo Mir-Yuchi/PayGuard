@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from .autonomy import apply_mode, observe_outage
 from .database import Store, transaction
 from .extraction import Extraction, extract
 from .orders import Payment, approved_order_matches, normalized_account
@@ -20,6 +21,13 @@ router = APIRouter()
 class Revision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     revision: int = Field(ge=1)
+
+
+class Comparison(Revision):
+    payee: str = Field(min_length=1, max_length=200)
+    bank: str = Field(min_length=1, max_length=200)
+    account: str = Field(min_length=1, max_length=64)
+    amount_sen: int = Field(gt=0, strict=True)
 
 
 class Edit(Request, Revision):
@@ -55,6 +63,7 @@ class Record(BaseModel):
     state: Literal["screened", "approved", "released", "rejected"] = "screened"
     approval_revision: int | None = None
     approval_basis: list[str | None] | None = None
+    comparison_basis: list[str | None] | None = None
     receipt_id: UUID | None = None
     challenge: IssuedChallenge | None = None
     last_change: str | None = None
@@ -142,7 +151,24 @@ def current_result(store, record):
                     detail="The supplier independently confirmed this destination.",
                 )
             ]
-    return result
+    return apply_mode(result, store)
+
+
+def comparison_basis(store, result):
+    if not any(r.code == "supervised_mode" for r in result.reasons):
+        return None
+    return [
+        *destination_basis(result),
+        str(result.amount_sen),
+        str(store.autonomy.get("epoch", 0)),
+    ]
+
+
+def eligible(store, record, result):
+    basis = comparison_basis(store, result)
+    return result.verdict == "ACT" or (
+        basis is not None and basis == record.comparison_basis
+    )
 
 
 def verification_target(store, record, result, correction=False):
@@ -231,7 +257,8 @@ def start_challenge(store, record, result, correction=False):
 def view(store, record):
     result = current_result(store, record)
     if record.state == "approved" and (
-        record.approval_basis != destination_basis(result) or result.verdict != "ACT"
+        record.approval_basis != destination_basis(result)
+        or not eligible(store, record, result)
     ):
         record.state = "screened"
         record.approval_basis = record.approval_revision = None
@@ -249,14 +276,17 @@ def view(store, record):
     actions = []
     if record.state in {"screened", "approved"}:
         actions = ["edit", "reject"]
-        if result.verdict == "ACT":
+        if eligible(store, record, result):
             actions.append("release" if record.state == "approved" else "approve")
+        elif comparison_basis(store, result):
+            actions.append("manual_compare")
     return Review(
         **record.model_dump(
             exclude={
                 "method",
                 "extraction",
                 "approval_basis",
+                "comparison_basis",
                 "closed_result",
                 "challenge",
             }
@@ -281,6 +311,8 @@ def finish_check(request_id, revision, source):
         record = load(store, request_id, revision)
         if record.state in {"released", "rejected"}:
             raise HTTPException(409, "Request is closed")
+        if method == "model" and extraction is None:
+            observe_outage(store)
         record.method = method
         record.extraction = extraction
         result = current_result(store, record)
@@ -354,12 +386,46 @@ def edit_request(request_id: UUID, command: Edit):
     return finish_check(record.id, record.revision, source)
 
 
+@router.post("/requests/{request_id}/manual-compare", response_model=Review)
+def manual_compare(request_id: UUID, command: Comparison):
+    with transaction() as store:
+        record = load(store, request_id, command.revision)
+        result = current_result(store, record)
+        basis = comparison_basis(store, result)
+        if record.state != "screened" or basis is None:
+            raise HTTPException(
+                409, "This revision is not eligible for supervised comparison"
+            )
+        supplier = store.register.resolve_supplier(command.payee)
+        if (
+            not supplier
+            or supplier.id != result.supplier.id
+            or store.register.bank_name(command.bank)
+            != store.register.bank_name(result.fields.bank)
+            or normalized_account(command.account)
+            != normalized_account(result.fields.account)
+            or command.amount_sen != result.amount_sen
+        ):
+            raise HTTPException(
+                409, "The manual comparison differs from the checked revision"
+            )
+        if record.comparison_basis != basis:
+            record.comparison_basis = basis
+            record.last_change = (
+                "The clerk compared the payee, bank, full account and amount."
+            )
+            store.save(record, "manually_compared")
+        return view(store, record)
+
+
 @router.post("/requests/{request_id}/approve", response_model=Review)
 def approve(request_id: UUID, command: Revision):
     with transaction() as store:
         record = load(store, request_id, command.revision)
         result = current_result(store, record)
-        if record.state not in {"screened", "approved"} or result.verdict != "ACT":
+        if record.state not in {"screened", "approved"} or not eligible(
+            store, record, result
+        ):
             raise HTTPException(409, "This revision is not eligible for approval")
         if record.state != "approved":
             record.state = "approved"
@@ -379,7 +445,7 @@ def release(request_id: UUID, command: Revision):
         if (
             record.state != "approved"
             or record.approval_revision != record.revision
-            or result.verdict != "ACT"
+            or not eligible(store, record, result)
             or record.approval_basis != destination_basis(result)
         ):
             raise HTTPException(

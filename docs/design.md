@@ -106,11 +106,15 @@ Apply independent code checks alongside extracted flags. The strongest remaining
 
 `Result` contains `status` (screened/unverified), `verdict` (ACT/ASK/BLOCK/null), `method` (model/template), `fields` (verbatim supplier, amount, invoice, bank, account and optional order_ref), `amount_sen`, `supplier` (saved name, bank, full account, phone and email), `sender` (directory status, incoming contact and claimed staff when identified), `reasons: [{code, detail}]` and `next_action`. Fields, amount and supplier can be null. The allowed next actions are `review_for_approval`, `verify_destination`, `manual_review`, `escalate` and `retry`.
 
-A saved `Review` contains `id` (string), `revision` (integer), `source` (the request input), `result` (the shared Result), `state` (screened/approved/released/rejected), `challenge` (null or id, role supplier/owner, contact, status pending/confirmed/denied/expired, expires_at), `approval_revision`, `receipt_id`, `available_actions` (edit/approve/release/reject), `verification_reuse_count` (integer or null) and `last_change` (text or null). Enable payment buttons from `available_actions`.
+A saved `Review` contains `id` (string), `revision` (integer), `source` (the request input), `result` (the shared Result), `state` (screened/approved/released/rejected), `challenge` (null or id, role supplier/owner, contact, status pending/confirmed/denied/expired, expires_at), `approval_revision`, `receipt_id`, `available_actions` (edit/approve/release/reject/manual_compare), `verification_reuse_count` (integer or null) and `last_change` (text or null). Enable payment buttons from `available_actions`.
 
 - `POST /requests` accepts the same source as screening and returns Review. `GET /requests/{id}` returns the latest Review. `GET /requests?pending=true` returns an array of active Review records.
 - `POST /requests/{id}/edit` accepts `{revision, channel, sender?, text}`. The approve, release and reject routes use the same path pattern and accept `{revision}`. Successful actions return Review. On HTTP 409 reload the current Review.
 - In the demo recipient panel only, `GET /demo/inbox/{challenge_id}` supplies the synthetic recipient's `code` and `contact`. `POST /requests/{id}/mock-reply` accepts `{revision, challenge_id, code, answer}` with answer confirm or deny and returns Review. The bookkeeper never enters the recipient's reply in their workspace.
+
+- `GET /autonomy` returns the current workspace's `mode` (normal/supervised), `reason`, `recovery_requirement`, `correct_runs` and `last_run`. The last run includes the model and policy fingerprints, each control's expected and actual verdict, completeness, and a `simulated` flag. Read this endpoint for the mode indicator.
+- `POST /autonomy/control-run` with `{}` runs three live controls and returns the updated status. With `{"simulate_outage":true}` it records a labelled, simulated outage. A concurrent run returns HTTP 409.
+- When `available_actions` includes `manual_compare`, show the reason `supervised_mode`. Submit the clerk's comparison to `POST /requests/{id}/manual-compare` with `{revision, payee, bank, account, amount_sen}`. The server returns the updated Review and offers approval when the values match. A mismatch returns HTTP 409.
 
 ## Autonomy and evidence
 
