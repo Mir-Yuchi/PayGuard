@@ -2,6 +2,8 @@
 
 PayGuard helps a Malaysian SME bookkeeper decide whether a payment request is ready for human approval or needs verification. The demo screens synthetic requests, verifies changes with a simulated independent recipient and records human approval and simulated release in PostgreSQL.
 
+![PayGuard blocks a RM95,000 transfer and compares the sender with the saved owner contact](web/demo/shots/1440-02-blocked.png)
+
 ## Two-minute judge walkthrough
 
 From the repository root, use Node 22.12+, uv, Python 3.12+ and a running local PostgreSQL server. The seeded demo needs `OPENAI_API_KEY` in your environment or a local `.env` to extract the owner’s WhatsApp payment. If your account uses a different model, set `PAYGUARD_MODEL` to a model that supports structured output. Run the setup once.
